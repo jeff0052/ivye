@@ -173,7 +173,7 @@
     const ex = S.words[id];
     if (ex) { if (opts && opts.known) { ex.known = true; ex.box = Math.max(ex.box, 5); ex.due = addDays(INTERVAL[5]); save('words/' + id); } return ex; }
     const w = { w: v.w, f: v.f || [], ipa: v.ipa || '', pos: v.pos || '', zh: v.zh || '', ex: v.ex || '', src: (opts && opts.src) || '', added: today(),
-      box: opts && opts.known ? 5 : 0, due: opts && opts.known ? addDays(INTERVAL[5]) : today(), ok: 0, bad: 0, known: !!(opts && opts.known) };
+      box: opts && opts.known ? 5 : 0, due: opts && opts.known ? addDays(INTERVAL[5]) : addDays(1), ok: 0, bad: 0, known: !!(opts && opts.known) };
     S.words[id] = w; save('words/' + id); return w;
   }
   function streak() {
@@ -186,6 +186,8 @@
   // ---------- today's article ----------
   let genP = null, genState = '';
   function todaysArticle() { const id = (S.days[today()] || {}).article; return id && S.articles[id]; }
+  // the article the current session is about: an extra one the learner picked, or today's
+  function curArt() { return sess && sess.extra ? (sess.artId && S.articles[sess.artId]) : todaysArticle(); }
   function validArticle(a) {
     return a && typeof a.title === 'string' && Array.isArray(a.paragraphs) && a.paragraphs.length >= 2 &&
       a.paragraphs.every(p => p && typeof p.en === 'string') && Array.isArray(a.vocab) && Array.isArray(a.questions) &&
@@ -262,7 +264,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     stopSpeech(); closeSheet();
     view = v; inSession = v === 'session';
     window.scrollTo(0, 0);
-    ({ home, session: runSession, words: wordbook, history: pastArticles, reread, stats, settings })[v](arg);
+    ({ home, session: runSession, words: wordbook, library, reread, stats, settings })[v](arg);
   }
 
   function aiNote() {
@@ -291,12 +293,13 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
         ${art ? `<div class="muted small">${art.source === 'ai' ? 'Claude 今天为你写的' : '内置精选文章' + (aiNote() ? '（' + aiNote() + '）' : '')}</div>` : ''}
         ${saveWarning()}
         <div class="steps">
-          <div class="st ${doneR ? 'done' : ''}"><b>${doneR ? '✓ ' : ''}复习</b>${due ? due + ' 个单词' : (doneR ? '完成' : '暂无到期')}</div>
+          <div class="st ${doneR ? 'done' : ''}"><b>${doneR ? '✓ ' : ''}复习</b>${doneR ? '完成' : due ? due + ' 个单词' : '暂无到期'}</div>
           <div class="st ${doneA ? 'done' : ''}"><b>${doneA ? '✓ ' : ''}阅读</b>约 ${art ? Math.max(1, Math.round(art.paragraphs.map(p => p.en).join(' ').split(/\s+/).length / 120)) : 2} 分钟</div>
           <div class="st ${doneQ ? 'done' : ''}"><b>${doneQ ? '✓ ' : ''}理解题</b>${doneQ ? '答对 ' + d.quiz + '/3' : '3 道'}</div>
         </div>
         <div class="meter"><span>今日 ${Math.floor((d.sec || 0) / 60)} 分钟</span><div class="track"><i style="width:${Math.min(100, (d.sec || 0) / GOAL_SEC * 100)}%"></i></div><span>10</span></div>
-        <button class="btn block" id="go">${d.done ? '再读一遍今天的文章' : (doneR || doneA ? '继续' : '开始')}</button>
+        <button class="btn block" id="go">${d.done ? '再读一篇 →' : (doneR || doneA ? '继续' : '开始')}</button>
+        ${d.done && art ? '<button class="btn ghost block" id="again">重读今天的文章</button>' : ''}
       </div>
       <div class="nums">
         <div class="num"><b>${learning().length}</b><span>生词本</span></div>
@@ -305,24 +308,29 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
       </div>
       <div class="menu">
         <button class="card" id="m-words"><b>生词本</b><span class="muted small">${due} 个今天到期</span></button>
-        <button class="card" id="m-hist"><b>往期文章</b><span class="muted small">已读 ${Object.values(S.articles).filter(a => a.read).length} 篇</span></button>
+        <button class="card" id="m-hist"><b>文章库</b><span class="muted small">已读 ${Object.values(S.articles).filter(a => a.read).length} 篇 · 自己挑一篇读</span></button>
         <button class="card" id="m-stats"><b>学习记录</b><span class="muted small">每天读了多久</span></button>
         <button class="card" id="m-set"><b>设置</b><span class="muted small">目标、兴趣、备份</span></button>
       </div>`;
-    document.getElementById('go').onclick = () => d.done && art ? go('reread', art.id) : go('session');
+    document.getElementById('go').onclick = () => d.done ? go('library') : go('session');
+    const ag = document.getElementById('again'); if (ag) ag.onclick = () => go('reread', art.id);
     document.getElementById('m-words').onclick = () => go('words');
-    document.getElementById('m-hist').onclick = () => go('history');
+    document.getElementById('m-hist').onclick = () => go('library');
     document.getElementById('m-stats').onclick = () => go('stats');
     document.getElementById('m-set').onclick = () => go('settings');
   }
 
   // ---------- SESSION ----------
   let sess = null;
-  function runSession() {
+  function runSession(arg) {
     const d = day();
-    const ta = todaysArticle();
-    sess = { phase: !d.reviewDone ? 'review' : !(ta && ta.read) ? 'read' : d.quiz == null ? 'quiz' : 'words', right: 0, wrong: 0, newWords: 0, missed: {} };
-    ensureArticle(); // start writing / picking the article while reviewing
+    if (arg && (arg.artId || arg.ai)) {
+      sess = { extra: true, artId: arg.artId || null, ai: !!arg.ai, phase: 'read', right: 0, wrong: 0, newWords: 0, missed: {} };
+    } else {
+      const ta = todaysArticle();
+      sess = { phase: !d.reviewDone ? 'review' : !(ta && ta.read) ? 'read' : d.quiz == null ? 'quiz' : 'words', right: 0, wrong: 0, newWords: 0, missed: {} };
+      ensureArticle(); // start writing / picking the article while reviewing
+    }
     $app.innerHTML = `
       <div class="sbar"><button class="icon-btn" id="quit" aria-label="结束">✕</button>
         <div class="track" title="今天的阅读时间（目标 10 分钟）"><i id="tbar" style="width:${Math.min(100, (d.sec || 0) / GOAL_SEC * 100)}%"></i></div>
@@ -334,7 +342,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
   }
   function setPhase(p) {
     sess.phase = p;
-    const order = ['review', 'read', 'quiz', 'words'], names = { review: '复习', read: '阅读', quiz: '理解题', words: '新词' };
+    const order = sess.extra ? ['read', 'quiz', 'words'] : ['review', 'read', 'quiz', 'words'], names = { review: '复习', read: '阅读', quiz: '理解题', words: '新词' };
     const i = order.indexOf(p);
     document.getElementById('phase').innerHTML = order.map((x, j) => `<span class="${j < i ? 'ok' : j === i ? 'on' : ''}">${names[x]}</span>`).join('');
   }
@@ -500,7 +508,18 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
   }
   function readStep() {
     const stage = document.getElementById('stage');
-    const art = todaysArticle();
+    const art = curArt();
+    if (!art && sess.extra) {
+      stage.innerHTML = `<div class="card loading"><div class="spin"></div><b>Claude 正在写一篇新文章…</b><span class="muted small">大约需要半分钟</span></div>`;
+      generateAI().then(a => {
+        if (!a) throw { code: aiState };
+        const id = 'a' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6);
+        S.articles[id] = Object.assign(a, { id, source: 'ai', date: today(), read: false, score: null, times: 0 });
+        save('articles/' + id); sess.artId = id;
+        if (view === 'session' && sess.phase === 'read') readStep();
+      }).catch(e => { toast(aiNote() || 'Claude 暂时写不了，请从内置文章里选一篇'); if (view === 'session') go('library'); });
+      return;
+    }
     if (!art) {
       stage.innerHTML = `<div class="card loading"><div class="spin"></div><b>正在准备今天的文章…</b>
         <span class="muted small">如果是第一次使用，claude.ai 会先问你是否允许页面调用 Claude 写文章。<br>不允许也没关系，会改用内置的精选文章。</span></div>`;
@@ -510,19 +529,21 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     stage.innerHTML = articleHTML(art) + `<button class="btn block" id="done">读完了，去做题 →</button>`;
     bindArticle(stage, art);
     stage.querySelector('#done').onclick = () => {
-      art.read = true; art.times = (art.times || 0) + 1; save('articles/' + art.id);
+      art.read = true; art.times = (art.times || 0) + 1; art.readOn = today();
+      const d = day(); d.reads = (d.reads || 0) + 1; save('articles/' + art.id, 'profile/main');
       closeSheet(); stopSpeech(); sess.phase = 'quiz'; window.scrollTo(0, 0); nextPhase();
     };
   }
 
   // --- quiz
   function quizStep() {
-    const art = todaysArticle(); if (!art) { sess.phase = 'read'; return nextPhase(); }
+    const art = curArt(); if (!art) { sess.phase = 'read'; return nextPhase(); }
     const stage = document.getElementById('stage');
     let qi = 0, score = 0;
     const show = () => {
       if (qi >= art.questions.length) {
-        day().quiz = score; art.score = score; save('profile/main', 'articles/' + art.id);
+        if (!sess.extra) day().quiz = score;
+        art.score = score; save('profile/main', 'articles/' + art.id);
         sess.phase = 'words'; return nextPhase();
       }
       const q = art.questions[qi], order = shuffle(q.o.map((t, i) => i));
@@ -537,7 +558,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
         stage.querySelectorAll('.opt').forEach(o => { o.disabled = true; if (+o.dataset.i === q.a) o.classList.add('right'); });
         if (!ok) b.classList.add('wrong');
         const fb = stage.querySelector('#fb'); fb.className = 'fb ' + (ok ? 'ok' : 'no'); fb.textContent = ok ? 'Correct ✓' : 'Not quite';
-        stage.querySelector('#why').innerHTML = `${q.why ? `<div class="vcard"><div class="small">${esc(q.why)}</div></div>` : ''}<button class="btn block" style="margin-top:10px" id="nq">${qi + 1 < art.questions.length ? '下一题' : '看今天的新词'}</button>`;
+        stage.querySelector('#why').innerHTML = `${q.why ? `<div class="vcard"><div class="small">${esc(q.why)}</div></div>` : ''}<button class="btn block" style="margin-top:10px" id="nq">${qi + 1 < art.questions.length ? '下一题' : '看本文新词'}</button>`;
         stage.querySelector('#peek').remove();
         stage.querySelector('#nq').onclick = () => { qi++; window.scrollTo(0, 0); show(); };
       });
@@ -553,18 +574,18 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
 
   // --- new words
   function wordsStep() {
-    const art = todaysArticle(), stage = document.getElementById('stage');
+    const art = curArt(), stage = document.getElementById('stage');
     const fresh = art.vocab.filter(v => !S.words[wid(v.w)]);
     if (!fresh.length) { sess.phase = 'done'; return nextPhase(); }
     const state = fresh.map(() => 'add');
     const render = () => {
-      stage.innerHTML = `<div class="prompt">今天的新词</div><div class="hint" style="text-align:center">默认全部加入生词本，已经认识的点「我认识」，以后会少出现。</div>
+      stage.innerHTML = `<div class="prompt">本文新词</div><div class="hint" style="text-align:center">默认全部加入生词本，已经认识的点「我认识」，以后会少出现。</div>
         ${fresh.map((v, i) => `<div class="vcard ${state[i] === 'known' ? 'known' : ''}"><div class="hd"><span class="w">${esc(v.w)}</span><span class="muted small">${esc(v.ipa)}</span>
           <button class="spk" data-s="${i}" aria-label="发音">🔊</button></div>
           <div><span class="muted">${esc(v.pos)}</span> <b>${esc(v.zh)}</b></div>${v.ex ? `<div class="ex">${esc(v.ex)}</div>` : ''}
           <div class="act"><button class="chip ${state[i] === 'add' ? 'on' : ''}" data-a="${i}">${state[i] === 'add' ? '✓ 加入生词本' : '加入生词本'}</button>
           <button class="chip ${state[i] === 'known' ? 'on' : ''}" data-k="${i}">我认识</button></div></div>`).join('')}
-        <button class="btn block" id="fin">完成今天</button>`;
+        <button class="btn block" id="fin">${sess.extra ? '完成' : '完成今天'}</button>`;
       stage.querySelectorAll('[data-s]').forEach(b => b.onclick = () => sayWord(fresh[+b.dataset.s].w));
       stage.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { state[+b.dataset.a] = 'add'; render(); });
       stage.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { state[+b.dataset.k] = 'known'; render(); });
@@ -579,21 +600,24 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
   }
 
   function finishSession() {
-    const d = day(); const first = !d.done; d.done = true; save('profile/main');
+    const d = day(), extra = sess.extra; const first = !extra && !d.done; if (!extra) d.done = true; save('profile/main');
     inSession = false;
-    const art = todaysArticle();
+    const art = curArt();
     $app.innerHTML = `<div class="card sum"><div class="big">${first ? '🎉' : '👍'}</div>
-      <h2>今天完成了</h2>
+      <h2>${extra ? '又读完一篇' : '今天完成了'}</h2>
       <div class="chips" style="justify-content:center">
         <span class="chip on">阅读 ${Math.floor((d.sec || 0) / 60)} 分钟</span>
         ${d.reviewed ? `<span class="chip">复习 ${d.reviewed} 次</span>` : ''}
-        ${d.quiz != null ? `<span class="chip">理解题 ${d.quiz}/3</span>` : ''}
+        ${art && art.score != null ? `<span class="chip">理解题 ${art.score}/3</span>` : ''}
+        ${(d.reads || 0) > 1 ? `<span class="chip">今天读了 ${d.reads} 篇</span>` : ''}
         <span class="chip">新词 +${d.newWords || 0}</span>
         <span class="chip">连续 ${streak()} 天</span></div>
-      ${art ? `<p class="muted small" style="margin:0">今天读的是《${esc(art.title)}》，随时可以在「往期文章」里重读。</p>` : ''}
+      ${art ? `<p class="muted small" style="margin:0">刚读完《${esc(art.title)}》，随时可以在「文章库」里重读。</p>` : ''}
       <p class="muted small" style="margin:0">生词本里共 ${learning().length} 个词，${dueWords().length ? '还有 ' + dueWords().length + ' 个今天到期。' : '明天见。'}</p>
-      <button class="btn block" id="ok">回到首页</button></div>`;
+      <button class="btn block" id="more">再读一篇 →</button>
+      <button class="btn ghost block" id="ok">回到首页</button></div>`;
     document.getElementById('ok').onclick = () => go('home');
+    document.getElementById('more').onclick = () => go('library');
   }
 
   // ---------- word sheet & lookup ----------
@@ -682,21 +706,52 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
   }
 
   // ---------- PAST ARTICLES ----------
-  function pastArticles() {
-    const list = Object.values(S.articles).filter(a => a && a.title).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    $app.innerHTML = `<div class="top"><button class="icon-btn" id="back" aria-label="返回">←</button><h1>往期文章</h1></div>
-      <div class="list">${list.length ? list.map(a => `<button class="li" data-a="${esc(a.id)}"><div class="m"><div class="w">${esc(a.title)}</div>
-        <div class="muted small">${esc(a.date || '')} · ${esc(a.topic || '')}${a.score != null ? ' · 理解题 ' + a.score + '/3' : ''}${a.read ? '' : ' · 未读完'}</div></div><span class="muted">›</span></button>`).join('')
-        : '<div class="empty">还没有读过文章</div>'}</div>`;
+  let libTopic = '';
+  function library() {
+    const read = Object.values(S.articles).filter(a => a && a.title && a.read).sort((a, b) => (b.readOn || b.date || '').localeCompare(a.readOn || a.date || ''));
+    const readIds = new Set(read.map(a => a.id));
+    // unread built-in articles, in the same daily rotation the app uses, so "next" is predictable
+    const dayNum = Math.floor(new Date(today() + 'T12:00:00').getTime() / 864e5);
+    const st = BANK.length ? ((dayNum % BANK.length) + BANK.length) % BANK.length : 0;
+    const unread = BANK.slice(st).concat(BANK.slice(0, st)).filter(b => !readIds.has(b.id));
+    const topics = [...new Set(BANK.map(b => b.topic))];
+    const shown = unread.filter(b => !libTopic || b.topic === libTopic);
+    const words = a => a.paragraphs.map(p => p.en).join(' ').split(/\s+/).length;
+    const canAI = S.profile.ai && aiState !== 'unavailable' && aiState !== 'not_granted';
+    $app.innerHTML = `<div class="top"><button class="icon-btn" id="back" aria-label="返回">←</button><h1>文章库</h1></div>
+      ${canAI ? `<button class="btn block" id="ai" style="margin-bottom:14px">✨ 让 Claude 按我的兴趣写一篇新的</button>` : ''}
+      <div class="label" style="margin:4px 0 8px">还没读 · ${unread.length} 篇</div>
+      <div class="tabs" style="margin-top:0"><button data-tp="" class="${libTopic ? '' : 'on'}">全部</button>${topics.map(t => `<button data-tp="${esc(t)}" class="${libTopic === t ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>
+      <div class="list">${shown.length ? shown.map((a, i) => `<button class="li" data-b="${esc(a.id)}"><div class="m"><div class="w">${esc(a.title)}</div>
+        <div class="muted small">${esc(a.topic)} · ${words(a)} words</div></div>${i === 0 && !libTopic ? '<span class="chip on">下一篇</span>' : '<span class="muted">›</span>'}</button>`).join('')
+        : '<div class="empty">这个分类的文章都读完了 🎉</div>'}</div>
+      <div class="label" style="margin:20px 0 8px">已读 · ${read.length} 篇</div>
+      <div class="list">${read.length ? read.map(a => `<button class="li" data-a="${esc(a.id)}"><div class="m"><div class="w">${esc(a.title)}</div>
+        <div class="muted small">${esc(a.readOn || a.date || '')} · ${esc(a.topic || '')}${a.source === 'ai' ? ' · Claude 撰写' : ''}${a.score != null ? ' · 理解题 ' + a.score + '/3' : ''}</div></div><span class="muted">›</span></button>`).join('')
+        : '<div class="empty">还没有读完的文章</div>'}</div>`;
     document.getElementById('back').onclick = () => go('home');
+    const ai = document.getElementById('ai'); if (ai) ai.onclick = () => go('session', { ai: true });
+    $app.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { libTopic = b.dataset.tp; library(); });
     $app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go('reread', b.dataset.a));
+    $app.querySelectorAll('[data-b]').forEach(b => b.onclick = () => startBank(b.dataset.b));
+  }
+  function startBank(id) {
+    const src = BANK.find(b => b.id === id); if (!src) return;
+    // if today's daily article is this one, continue the daily flow instead
+    if ((S.days[today()] || {}).article === id && !(S.days[today()] || {}).done) return go('session');
+    const prev = S.articles[id] || {};
+    S.articles[id] = Object.assign(JSON.parse(JSON.stringify(src)), { source: 'bank', date: prev.date || today(), read: !!prev.read, score: prev.score == null ? null : prev.score, times: prev.times || 0 });
+    save('articles/' + id);
+    go('session', { artId: id });
   }
   function reread(id) {
-    const a = S.articles[id]; if (!a) return go('history');
+    const a = S.articles[id]; if (!a) return go('library');
     $app.innerHTML = `<div class="top"><button class="icon-btn" id="back" aria-label="返回">←</button><h1>重读</h1></div>${articleHTML(a)}
       <div class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px"><div class="label">本文重点词</div>
         ${a.vocab.map(v => `<div><b style="font-family:var(--read)">${esc(v.w)}</b> <span class="muted small">${esc(v.pos)}</span> ${esc(v.zh)}</div>`).join('')}</div>`;
-    document.getElementById('back').onclick = () => go(a.id === (S.days[today()] || {}).article ? 'home' : 'history');
+    $app.insertAdjacentHTML('beforeend', '<button class="btn block" id="nextA" style="margin-top:14px">选下一篇 →</button>');
+    document.getElementById('nextA').onclick = () => go('library');
+    document.getElementById('back').onclick = () => go(a.id === (S.days[today()] || {}).article ? 'home' : 'library');
     bindArticle($app, a);
   }
 
