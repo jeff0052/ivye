@@ -44,6 +44,11 @@
     return blank();
   }
   let S = load();
+  // can this browser keep data at all? (private mode / some in-app browsers cannot)
+  let localOK = true;
+  try { localStorage.setItem(KEY + '-t', '1'); localOK = localStorage.getItem(KEY + '-t') === '1'; localStorage.removeItem(KEY + '-t'); } catch (e) { localOK = false; }
+  let syncState = 'off';   // off: no cloud here · ok: cloud saves work · fail: cloud refused (no write access)
+  let aiState = '';        // why today's article is not AI-written: off | unavailable | not_granted | error
   let BANK = [];
   const bankReady = fetch('articles.json').then(r => r.json()).then(a => { BANK = Array.isArray(a) ? a : []; }).catch(() => {});
 
@@ -76,7 +81,12 @@
       try {
         if (d) await db.doc(path).set(JSON.parse(JSON.stringify(d)));
         else await db.doc(path).delete();
-      } catch (e) { dirty.add(path); if (!flush.w) { flush.w = 1; toast('暂时没能同步，进度已保存在这台设备上'); } }
+        if (syncState !== 'ok') { syncState = 'ok'; if (view === 'home') home(); }
+      } catch (e) {
+        const denied = e && (e.code === 'invalid_argument' || e.code === 'permission_denied' || e.code === 'not_granted');
+        if (denied) { syncState = 'fail'; dirty.clear(); writing.delete(path); if (view === 'home') home(); return; }
+        dirty.add(path);
+      }
       writing.delete(path);
     }
     if (dirty.size) { clearTimeout(flushT); flushT = setTimeout(flush, 4000); }
@@ -101,7 +111,7 @@
   }
   (async function connect() {
     const d = await use('db'); if (!d) return;
-    db = d;
+    db = d; syncState = 'pending';
     ['profile', 'words', 'articles'].forEach(coll => {
       let first = true;
       db.collection(coll).onSnapshot(snap => {
@@ -192,7 +202,8 @@
   }
   async function generateAI() {
     const sample = await use('sample');
-    if (!sample || !S.profile.ai) return null;
+    if (!S.profile.ai) { aiState = 'off'; return null; }
+    if (!sample) { aiState = 'unavailable'; return null; }
     const known = wordList().map(w => w.w).slice(-250);
     const recent = Object.values(S.articles).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 20).map(a => a.title);
     const topics = S.profile.topics.length ? S.profile.topics : TOPICS;
@@ -216,7 +227,12 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     await bankReady;
     if (!BANK.length) return null;
     const read = new Set(Object.keys(S.articles));
-    let a = BANK.find(b => !read.has(b.id));
+    // start from a position that moves one step every day, so the article changes daily
+    // even on a device that cannot keep any progress
+    const dayNum = Math.floor(new Date(today() + 'T12:00:00').getTime() / 864e5);
+    const start = ((dayNum % BANK.length) + BANK.length) % BANK.length;
+    const rotated = BANK.slice(start).concat(BANK.slice(0, start));
+    let a = rotated.find(b => !read.has(b.id));
     if (!a) { // all read: re-read the one read longest ago
       a = BANK.slice().sort((x, y) => ((S.articles[x.id] || {}).date || '').localeCompare((S.articles[y.id] || {}).date || ''))[0];
     }
@@ -229,7 +245,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     genP = (async () => {
       let art = null, id;
       try { art = await generateAI(); if (art) { art.source = 'ai'; id = 'a' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6); } }
-      catch (e) { genState = (e && e.code) || 'error'; }
+      catch (e) { genState = (e && e.code) || 'error'; aiState = genState === 'not_granted' ? 'not_granted' : 'error'; }
       if (!art) { art = await pickBank(); id = art && art.id; }
       if (!art) { genP = null; genState = 'none'; return null; }
       const prev = S.articles[id] || {};
@@ -249,6 +265,16 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     ({ home, session: runSession, words: wordbook, history: pastArticles, reread, stats, settings })[v](arg);
   }
 
+  function aiNote() {
+    return { off: '已在设置里关闭 AI 文章', unavailable: '登录 claude.ai 后打开，才能每天由 Claude 写新文章', not_granted: '你没有允许调用 Claude，下次打开时选允许即可每天换新文章', error: 'Claude 写文章失败，明天会再试' }[aiState] || '';
+  }
+  function saveWarning() {
+    let msg = '';
+    if (!localOK && syncState !== 'ok') msg = '这个浏览器不能保存数据（可能是无痕模式或微信等 App 内置浏览器），每次打开都会从头开始。请用 Safari / Chrome 打开，或登录 claude.ai。';
+    else if (syncState === 'fail') msg = '你的账号对这个页面只有查看权限，进度只存在这台设备上，别的设备和分享人看不到。请让分享人在 Share 里把你设为 Editor。';
+    return msg ? `<div style="background:var(--bad-soft);color:var(--bad);border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700">⚠️ ${msg}</div>` : '';
+  }
+
   // ---------- HOME ----------
   function home() {
     const d = S.days[today()] || {}, art = todaysArticle(), due = dueWords().length;
@@ -262,6 +288,8 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
       <div class="card today">
         <div class="label">今天的 10 分钟</div>
         <div class="t-title">${art ? esc(art.title) : (d.done ? '今天已完成' : '一篇新文章在等你')}</div>
+        ${art ? `<div class="muted small">${art.source === 'ai' ? 'Claude 今天为你写的' : '内置精选文章' + (aiNote() ? '（' + aiNote() + '）' : '')}</div>` : ''}
+        ${saveWarning()}
         <div class="steps">
           <div class="st ${doneR ? 'done' : ''}"><b>${doneR ? '✓ ' : ''}复习</b>${due ? due + ' 个单词' : (doneR ? '完成' : '暂无到期')}</div>
           <div class="st ${doneA ? 'done' : ''}"><b>${doneA ? '✓ ' : ''}阅读</b>约 ${art ? Math.max(1, Math.round(art.paragraphs.map(p => p.en).join(' ').split(/\s+/).length / 120)) : 2} 分钟</div>
@@ -731,6 +759,7 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:14px">
         <h3 style="font-size:16px">备份</h3>
+        <p class="small" style="margin:0"><b>同步状态：</b>${syncState === 'ok' ? '✅ 已同步到 claude.ai，各设备和分享人都能看到' : syncState === 'fail' ? '⚠️ 没有写入权限，只保存在这台设备' : syncState === 'pending' ? '连接中…' : localOK ? '只保存在这台设备的浏览器里（未登录 claude.ai）' : '⚠️ 这个浏览器无法保存进度'}</p>
         <p class="muted small" style="margin:0">登录 claude.ai 时进度会自动同步到各个设备。也可以下载一份备份文件，在别的设备导入。</p>
         <div class="row"><button class="btn ghost" id="exp">下载备份</button><button class="btn ghost" id="imp">导入备份</button></div>
         <input type="file" id="file" accept="application/json,.json" hidden>
@@ -771,5 +800,6 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
   }
 
   bankReady.then(() => { if (view === 'home') home(); });
+  use('sample').then(sm => { if (!S.profile.ai) aiState = 'off'; else if (!sm && !aiState) aiState = 'unavailable'; if (view === 'home') home(); });
   go('home');
 })();
