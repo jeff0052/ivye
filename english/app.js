@@ -147,21 +147,80 @@
   // ---------- speech ----------
   let enVoice = null;
   function pickVoice() {
-    if (!('speechSynthesis' in window)) return;
+    if (!(!!window.speechSynthesis)) return;
     const vs = speechSynthesis.getVoices();
     enVoice = vs.find(v => /en[-_]US/i.test(v.lang) && /samantha|google|natural|aria|jenny/i.test(v.name)) || vs.find(v => /en[-_](US|GB)/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
   }
-  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  if (!!window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function sayWord(text) {
-    if (!('speechSynthesis' in window)) return;
+    if (!(!!window.speechSynthesis)) return;
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; if (enVoice) u.voice = enVoice; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {}
   }
-  let tts = null; use('tts').then(t => { tts = t; });
-  function sayLong(text) {
-    if (tts) { tts.speak(text, { language: 'en' }).catch(() => sayWord(text)); return; }
-    sayWord(text);
+  // Claude's voice where the viewer offers it (desktop browsers); the device's own speech engine otherwise.
+  // The device engine is tried first when it has an English voice: it starts synchronously inside the tap,
+  // which iOS requires, and it is the only option in Safari and the mobile apps.
+  let tts = null;
+  use('tts').then(t => { tts = t; if (t && t.onLine) t.onLine(({ id }) => { if (reader && reader.mode === 'tts' && id) reader.mark(+String(id).slice(1)); }); });
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const rates = [[0.75, '慢'], [0.9, '正常'], [1.05, '快']];
+  const curRate = () => S.profile.rate || 0.9;
+  let reader = null, readSeq = 0;
+  const sentences = t => (String(t).match(/[^.!?]+(?:[.!?]+["”’)]*)?\s*/g) || [String(t)]).map(x => x.trim()).filter(Boolean);
+  function noSound(reason) {
+    const msg = reason === 'unsupported' ? '这个浏览器不能朗读。请用 Safari 或 Chrome 打开这个页面。'
+      : isIOS ? '没有声音？请检查 iPhone 侧边的静音开关（静音时朗读也会被静音）和音量；如果是在微信里打开的，请改用 Safari。'
+      : '没有声音？请检查电脑音量；如果还是不行，换 Chrome 或 Edge 打开。';
+    toast(msg, 7000);
   }
-  function stopSpeech() { try { if (tts) tts.stop(); } catch (e) {} try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {} }
+  // read paragraphs [from, to] of an article rendered inside root, highlighting the current one
+  function readParas(root, a, from, to) {
+    stopSpeech();
+    const my = ++readSeq;
+    const paras = [...root.querySelectorAll('.para')];
+    const r = reader = { root, my, mode: '', mark(i) { if (reader !== r) return; paras.forEach((p, j) => p.classList.toggle('reading', j === i)); },
+      done() { if (reader !== r) return; paras.forEach(p => p.classList.remove('reading')); reader = null; syncReadBtns(root); } };
+    syncReadBtns(root);
+    const hasSS = !!window.speechSynthesis;
+    if (hasSS && (enVoice || !tts)) {
+      r.mode = 'ss';
+      let started = false, last = null;
+      for (let i = from; i <= to; i++) {
+        sentences(a.paragraphs[i].en).forEach(sn => {
+          const u = new SpeechSynthesisUtterance(sn);
+          u.lang = 'en-US'; if (enVoice) u.voice = enVoice; u.rate = curRate();
+          u.onstart = () => { started = r.started = true; r.mark(i); };
+          u.onerror = e => { if (e && e.error !== 'interrupted' && e.error !== 'canceled') r.done(); };
+          try { speechSynthesis.speak(u); } catch (e) {}
+          last = u;
+        });
+      }
+      // a voice that never starts (no engine, no voice installed) gets a hint instead of silence
+      if (last) last.onend = () => { const ok = r.started; r.done(); if (!ok && !r.hinted) { r.hinted = 1; noSound(); } };
+      setTimeout(() => { if (!started && !speechSynthesis.speaking && (reader === r || reader === null)) { r.done(); if (!r.hinted) { r.hinted = 1; noSound(); } } }, 2500);
+      return;
+    }
+    if (tts) {
+      r.mode = 'tts'; r.mark(from);
+      const lines = []; for (let i = from; i <= to; i++) lines.push({ text: a.paragraphs[i].en, id: 'p' + i });
+      tts.speak(lines, { language: 'en', rate: curRate() }).then(() => r.done()).catch(e => {
+        r.done();
+        if (!e || ['stopped', 'viewer_stopped', 'replaced'].indexOf(e.reason || e.code) < 0) noSound();
+      });
+      return;
+    }
+    r.done(); noSound('unsupported');
+  }
+  function syncReadBtns(root) {
+    if (!root || !root.querySelector) return;
+    const all = root.querySelector('.rd-all');
+    if (all) all.textContent = reader && reader.root === root ? '■ 停止朗读' : '▶ 朗读全文';
+  }
+  function stopSpeech() {
+    const r = reader; reader = null; readSeq++;
+    if (r) { r.root.querySelectorAll('.para').forEach(p => p.classList.remove('reading')); syncReadBtns(r.root); }
+    try { if (tts) tts.stop(); } catch (e) {}
+    try { if (!!window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
 
   // ---------- words / SRS ----------
   const wordList = () => Object.values(S.words).filter(w => w && w.w);
@@ -487,6 +546,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
         <span class="chip">${a.source === 'ai' ? 'Claude 今日撰写' : '精选文章'}</span>
         <span class="chip">${a.paragraphs.map(p => p.en).join(' ').split(/\s+/).length} words</span></div>
       <h2>${esc(a.title)}</h2>
+      <div class="readbar"><button class="ptool rd-all">▶ 朗读全文</button><button class="ptool rd-rate">语速：${(rates.find(x => x[0] === curRate()) || rates[1])[1]}</button>${isIOS ? '<span class="hint" style="align-self:center">听不到？关掉 iPhone 侧边的静音开关</span>' : ''}</div>
       <div class="hint">点任意单词查释义 · <span style="background:linear-gradient(transparent 52%,var(--mark) 52%);font-weight:700">荧光笔</span>标出的是今天的重点词</div>
       ${a.paragraphs.map((p, i) => `<div class="para"><p data-p="${i}">${tokenize(p.en, a.vocab)}</p>
         <div class="zh" hidden>${esc(p.zh)}</div>
@@ -495,7 +555,15 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     </article>`;
   }
   function bindArticle(root, a) {
-    root.querySelectorAll('[data-say]').forEach(b => b.onclick = () => sayLong(a.paragraphs[+b.dataset.say].en));
+    root.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const i = +b.dataset.say; readParas(root, a, i, i); });
+    const all = root.querySelector('.rd-all');
+    if (all) all.onclick = () => { if (reader && reader.root === root) stopSpeech(); else readParas(root, a, 0, a.paragraphs.length - 1); };
+    const rb = root.querySelector('.rd-rate');
+    if (rb) rb.onclick = () => {
+      const k = (rates.findIndex(x => x[0] === curRate()) + 1) % rates.length;
+      S.profile.rate = rates[k][0]; save('profile/main'); rb.textContent = '语速：' + rates[k][1];
+      sayWord('This is the new speed.');
+    };
     root.querySelectorAll('[data-zh]').forEach(b => b.onclick = () => {
       const z = b.closest('.para').querySelector('.zh'); z.hidden = !z.hidden; b.textContent = z.hidden ? '中文' : '收起中文';
     });
