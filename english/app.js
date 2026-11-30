@@ -47,6 +47,9 @@
   // can this browser keep data at all? (private mode / some in-app browsers cannot)
   let localOK = true;
   try { localStorage.setItem(KEY + '-t', '1'); localOK = localStorage.getItem(KEY + '-t') === '1'; localStorage.removeItem(KEY + '-t'); } catch (e) { localOK = false; }
+  // opened as a normal website (e.g. GitHub Pages) rather than inside claude.ai: no Claude features at all
+  const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   let syncState = 'off';   // off: no cloud here · ok: cloud saves work · fail: cloud refused (no write access)
   let aiState = '';        // why today's article is not AI-written: off | unavailable | not_granted | error
   let BANK = [];
@@ -327,11 +330,21 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
   }
 
   function aiNote() {
+    if (STANDALONE) return '';
     return { off: '已在设置里关闭 AI 文章', unavailable: '登录 claude.ai 后打开，才能每天由 Claude 写新文章', not_granted: '你没有允许调用 Claude，下次打开时选允许即可每天换新文章', error: 'Claude 写文章失败，明天会再试' }[aiState] || '';
+  }
+  function homeTip() {
+    // iPhone Safari, not yet installed: suggest "Add to Home Screen" (keeps data safer and opens like an app)
+    let off = false; try { off = localStorage.getItem(KEY + '-tip') === '1'; } catch (e) {}
+    if (!STANDALONE || !isIOS || navigator.standalone || off || /MicroMessenger/i.test(navigator.userAgent)) return '';
+    setTimeout(() => { const x = document.getElementById('tipx'); if (x) x.onclick = () => { try { localStorage.setItem(KEY + '-tip', '1'); } catch (e) {} x.parentNode.remove(); }; }, 0);
+    return `<div style="background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:flex-start">
+      <span style="flex:1">小提示：点 Safari 底部的「分享」按钮 → 「添加到主屏幕」，以后从桌面图标打开，学习记录更不容易丢。</span><button id="tipx" aria-label="不再显示" style="color:var(--accent)">✕</button></div>`;
   }
   function saveWarning() {
     let msg = '';
-    if (!localOK && syncState !== 'ok') msg = '这个浏览器不能保存数据（可能是无痕模式或微信等 App 内置浏览器），每次打开都会从头开始。请用 Safari / Chrome 打开，或登录 claude.ai。';
+    if (/MicroMessenger/i.test(navigator.userAgent)) msg = '你正在微信里打开，微信可能会清掉学习记录。请点右上角「···」→「在默认浏览器中打开」（iPhone 选 Safari），再把它添加到主屏幕。';
+    else if (!localOK && syncState !== 'ok') msg = '这个浏览器不能保存数据（可能是无痕模式或微信等 App 内置浏览器），每次打开都会从头开始。请用 Safari / Chrome 打开' + (STANDALONE ? '' : '，或登录 claude.ai') + '。';
     else if (syncState === 'fail') msg = '你的账号对这个页面只有查看权限，进度只存在这台设备上，别的设备和分享人看不到。请让分享人在 Share 里把你设为 Editor。';
     return msg ? `<div style="background:var(--bad-soft);color:var(--bad);border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700">⚠️ ${msg}</div>` : '';
   }
@@ -351,6 +364,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
         <div class="t-title">${art ? esc(art.title) : (d.done ? '今天已完成' : '一篇新文章在等你')}</div>
         ${art ? `<div class="muted small">${art.source === 'ai' ? 'Claude 今天为你写的' : '内置精选文章' + (aiNote() ? '（' + aiNote() + '）' : '')}</div>` : ''}
         ${saveWarning()}
+        ${homeTip()}
         <div class="steps">
           <div class="st ${doneR ? 'done' : ''}"><b>${doneR ? '✓ ' : ''}复习</b>${doneR ? '完成' : due ? due + ' 个单词' : '暂无到期'}</div>
           <div class="st ${doneA ? 'done' : ''}"><b>${doneA ? '✓ ' : ''}阅读</b>约 ${art ? Math.max(1, Math.round(art.paragraphs.map(p => p.en).join(' ').split(/\s+/).length / 120)) : 2} 分钟</div>
@@ -590,7 +604,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     }
     if (!art) {
       stage.innerHTML = `<div class="card loading"><div class="spin"></div><b>正在准备今天的文章…</b>
-        <span class="muted small">如果是第一次使用，claude.ai 会先问你是否允许页面调用 Claude 写文章。<br>不允许也没关系，会改用内置的精选文章。</span></div>`;
+        ${STANDALONE ? '' : '<span class="muted small">如果是第一次使用，claude.ai 会先问你是否允许页面调用 Claude 写文章。<br>不允许也没关系，会改用内置的精选文章。</span>'}</div>`;
       ensureArticle().then(a => { if (view === 'session' && sess.phase === 'read') { if (a) readStep(); else stage.innerHTML = '<div class="card empty">文章没有准备好，请稍后再试。</div>'; } });
       return;
     }
@@ -683,9 +697,11 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
       ${art ? `<p class="muted small" style="margin:0">刚读完《${esc(art.title)}》，随时可以在「文章库」里重读。</p>` : ''}
       <p class="muted small" style="margin:0">生词本里共 ${learning().length} 个词，${dueWords().length ? '还有 ' + dueWords().length + ' 个今天到期。' : '明天见。'}</p>
       <button class="btn block" id="more">再读一篇 →</button>
+      <button class="btn ghost block" id="rep">📤 发学习报告</button>
       <button class="btn ghost block" id="ok">回到首页</button></div>`;
     document.getElementById('ok').onclick = () => go('home');
     document.getElementById('more').onclick = () => go('library');
+    document.getElementById('rep').onclick = showReport;
   }
 
   // ---------- word sheet & lookup ----------
@@ -823,6 +839,35 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
     bindArticle($app, a);
   }
 
+  // ---------- REPORT (copy text, send by WeChat) ----------
+  function reportText() {
+    const wk = ['日', '一', '二', '三', '四', '五', '六'], d = new Date(), h = S.days[today()] || {};
+    const lines = [`【十分钟英语 · 学习报告】${S.profile.name ? S.profile.name + ' ' : ''}${d.getMonth() + 1}/${d.getDate()} 周${wk[d.getDay()]}`];
+    const t = (h.right || 0) + (h.wrong || 0);
+    lines.push(`今天：阅读 ${Math.round((h.sec || 0) / 60)} 分钟${(h.sec || 0) >= GOAL_SEC ? ' ✅' : ''}，读完 ${h.reads || 0} 篇，复习 ${h.reviewed || 0} 次${t ? '（正确率 ' + Math.round((h.right || 0) / t * 100) + '%）' : ''}，理解题 ${h.quiz != null ? h.quiz + '/3' : '未做'}，新词 ${h.newWords || 0} 个`);
+    const readToday = Object.values(S.articles).filter(a => a.read && a.readOn === today()).map(a => '《' + a.title + '》' + (a.score != null ? ' ' + a.score + '/3' : ''));
+    if (readToday.length) lines.push('今天读的：' + readToday.join('、'));
+    let days = 0, mins = 0;
+    for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); const r = S.days[dayStr(x)] || {}; if ((r.sec || 0) >= 60) days++; mins += (r.sec || 0); }
+    lines.push(`最近 7 天：练了 ${days} 天，共 ${Math.round(mins / 60)} 分钟`);
+    lines.push(`累计：读完 ${Object.values(S.articles).filter(a => a.read).length} 篇，生词本 ${learning().length} 词，已掌握 ${mastered().length} 词，连续 ${streak()} 天`);
+    return lines.join('\n');
+  }
+  function showReport() {
+    const text = reportText();
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card"><b>学习报告</b><textarea readonly id="rp" style="width:100%;min-height:170px;font:14px/1.6 var(--ui);padding:10px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);resize:none"></textarea>
+      <div class="muted small">复制后粘贴到微信发给家人或老师。</div>
+      <div class="row"><button class="btn ghost" id="rc">关闭</button><button class="btn" id="rcp">复制</button></div></div>`;
+    document.body.appendChild(m);
+    const ta = m.querySelector('#rp'); ta.value = text;
+    m.querySelector('#rc').onclick = () => m.remove();
+    m.querySelector('#rcp').onclick = () => {
+      const fallback = () => { ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? '已复制，去微信粘贴吧' : '已选中，请长按选择「拷贝」'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('已复制，去微信粘贴吧'), fallback); else fallback();
+    };
+  }
+
   // ---------- STATS ----------
   const fmtMin = sec => { sec = sec || 0; if (!sec) return '—'; const m = Math.floor(sec / 60), r = sec % 60; return m ? (r >= 30 ? m + 1 : m) + ' 分钟' : r + ' 秒'; };
   function stats() {
@@ -860,6 +905,8 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
             <td>${h.reviewed || 0}</td><td>${t ? Math.round((h.right || 0) / t * 100) + '%' : '—'}</td><td>${h.quiz != null ? h.quiz + '/3' : '—'}</td><td>${h.newWords || 0}</td>
             <td>${h.firstAt ? esc(h.firstAt) + (h.lastAt && h.lastAt !== h.firstAt ? '–' + esc(h.lastAt) : '') : '—'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
     document.getElementById('back').onclick = () => go('home');
+    $app.insertAdjacentHTML('beforeend', '<button class="btn block" id="rep" style="margin-top:14px">📤 生成学习报告（发微信）</button>');
+    document.getElementById('rep').onclick = showReport;
     const cw = document.getElementById('cw'), tip = document.getElementById('tip');
     cw.querySelectorAll('.bar').forEach(g => { const show = () => { tip.textContent = g.dataset.tip; tip.hidden = false;
       const br = g.getBoundingClientRect(), cr = cw.getBoundingClientRect();
@@ -877,13 +924,13 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
         <label class="field">学习目标<select id="goal">${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${p.goal === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <div class="field">感兴趣的话题（每天从中随机选一个）<div class="chips" id="tp">${TOPICS.map(t => `<button class="chip ${p.topics.includes(t) ? 'on' : ''}" data-t="${t}">${t}</button>`).join('')}</div></div>
         <label class="field">文章长度<select id="len">${[[180, '短 · 约 180 词'], [260, '中 · 约 260 词'], [350, '长 · 约 350 词']].map(([n, l]) => `<option value="${n}" ${p.length === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="ai" ${p.ai ? 'checked' : ''} style="width:20px;height:20px">每天让 Claude 写一篇新文章</label>
-        <p class="muted small" style="margin:0">在 claude.ai 登录打开时，每天的新文章由 Claude 按你的目标和兴趣撰写，并避开生词本里已有的词；第一次会请你允许。没有登录或不允许时，使用内置的 ${BANK.length || 10} 篇精选文章。</p>
+        ${STANDALONE ? `<p class="muted small" style="margin:0">共有 ${BANK.length || 50} 篇内置精选文章，每天按日期推荐一篇，也可以在「文章库」里自己挑。</p>` : `<label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="ai" ${p.ai ? 'checked' : ''} style="width:20px;height:20px">每天让 Claude 写一篇新文章</label>
+        <p class="muted small" style="margin:0">在 claude.ai 登录打开时，每天的新文章由 Claude 按你的目标和兴趣撰写，并避开生词本里已有的词；第一次会请你允许。没有登录或不允许时，使用内置的 ${BANK.length || 50} 篇精选文章。</p>`}
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:14px">
         <h3 style="font-size:16px">备份</h3>
-        <p class="small" style="margin:0"><b>同步状态：</b>${syncState === 'ok' ? '✅ 已同步到 claude.ai，各设备和分享人都能看到' : syncState === 'fail' ? '⚠️ 没有写入权限，只保存在这台设备' : syncState === 'pending' ? '连接中…' : localOK ? '只保存在这台设备的浏览器里（未登录 claude.ai）' : '⚠️ 这个浏览器无法保存进度'}</p>
-        <p class="muted small" style="margin:0">登录 claude.ai 时进度会自动同步到各个设备。也可以下载一份备份文件，在别的设备导入。</p>
+        <p class="small" style="margin:0"><b>${STANDALONE ? '保存位置' : '同步状态'}：</b>${STANDALONE ? (localOK ? '保存在这台手机的浏览器里。建议用 Safari 打开后「添加到主屏幕」，不要清除浏览器数据。' : '⚠️ 这个浏览器无法保存进度，请换 Safari / Chrome') : syncState === 'ok' ? '✅ 已同步到 claude.ai，各设备和分享人都能看到' : syncState === 'fail' ? '⚠️ 没有写入权限，只保存在这台设备' : syncState === 'pending' ? '连接中…' : localOK ? '只保存在这台设备的浏览器里（未登录 claude.ai）' : '⚠️ 这个浏览器无法保存进度'}</p>
+        <p class="muted small" style="margin:0">${STANDALONE ? '换手机前，先下载一份备份文件，再在新手机上导入。' : '登录 claude.ai 时进度会自动同步到各个设备。也可以下载一份备份文件，在别的设备导入。'}</p>
         <div class="row"><button class="btn ghost" id="exp">下载备份</button><button class="btn ghost" id="imp">导入备份</button></div>
         <input type="file" id="file" accept="application/json,.json" hidden>
       </div>`;
@@ -891,7 +938,7 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
     document.getElementById('nm').oninput = e => { p.name = e.target.value.trim(); save('profile/main'); };
     document.getElementById('goal').onchange = e => { p.goal = e.target.value; save('profile/main'); };
     document.getElementById('len').onchange = e => { p.length = +e.target.value; save('profile/main'); };
-    document.getElementById('ai').onchange = e => { p.ai = e.target.checked; save('profile/main'); };
+    const aiBox = document.getElementById('ai'); if (aiBox) aiBox.onchange = e => { p.ai = e.target.checked; save('profile/main'); };
     $app.querySelectorAll('#tp [data-t]').forEach(b => b.onclick = () => {
       const t = b.dataset.t, i = p.topics.indexOf(t);
       if (i >= 0) { if (p.topics.length > 1) p.topics.splice(i, 1); } else p.topics.push(t);

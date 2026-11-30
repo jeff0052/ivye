@@ -7,9 +7,13 @@
 <meta name="description" content="每天十分钟：复习单词、读一篇英文短文、做三道理解题">
 <meta name="theme-color" content="#0e6e6b">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Manrope:wght@500;700;800&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="十分钟英语">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <style>
 /* Layout: one narrow reading column; the article is the hero, highlighter marks carry the vocabulary. */
 :root{
@@ -17,8 +21,9 @@
   --accent:#0e6e6b; --accent-ink:#ffffff; --accent-soft:#dcefea;
   --mark:#ffe27a; --mark-ink:#1c2729; --good:#2b8a4b; --good-soft:#e1f3e7; --bad:#c2402f; --bad-soft:#fbe7e3;
   --shadow:0 1px 2px rgba(20,40,40,.06),0 6px 20px rgba(20,40,40,.06);
-  --ui:"Manrope","Noto Sans SC",system-ui,sans-serif;
-  --read:"Literata","Georgia","Noto Serif SC",serif;
+  /* system fonts only: Google Fonts is unreachable in mainland China */
+  --ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --read:Georgia,"Times New Roman","Songti SC","Noto Serif CJK SC",serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){color-scheme:dark;
@@ -112,7 +117,7 @@ input.spell{font:600 22px var(--read);text-align:center;padding:14px;border-radi
 .article h2{font-family:var(--read);font-size:27px;font-weight:600;line-height:1.2;margin-bottom:6px}
 .para{margin-top:16px}
 .para p{font-family:var(--read);font-size:19px;line-height:1.72;margin:0}
-.para .zh{font-family:"Noto Sans SC",sans-serif;font-size:15px;line-height:1.7;color:var(--muted);margin-top:8px;padding-left:12px;border-left:3px solid var(--accent-soft)}
+.para .zh{font-family:var(--ui);font-size:15px;line-height:1.7;color:var(--muted);margin-top:8px;padding-left:12px;border-left:3px solid var(--accent-soft)}
 .ptools{display:flex;gap:6px;margin-top:6px}
 .ptool{font-size:12px;font-weight:800;color:var(--muted);padding:4px 8px;border-radius:8px;background:var(--paper)}
 .tk{border-radius:3px;cursor:pointer}
