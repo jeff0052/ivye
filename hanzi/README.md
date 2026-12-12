@@ -9,6 +9,8 @@
 - **进度**：保存在浏览器 localStorage（每台设备各自保存）。换设备用「家长设置 → 下载备份 / 导入备份」。
 - **字库**：`data.js` 里 336 个常用简体字，按主题分单元；可以直接增删，格式见文件开头注释。
 
-发音用浏览器自带的中文语音（iPad / Mac / 大多数安卓和 Windows 都有）；笔顺用 Hanzi Writer（需要联网）。
+发音用浏览器自带的中文语音（iPad / iPhone / Mac / 大多数安卓和 Windows 都有）。笔顺用 Hanzi Writer（`vendor/`，MIT 许可），笔画数据在 `strokes.json`，全部随网站一起发布，不访问任何外部网站，在中国大陆也能用。
+
+上线地址：https://jeff0052.github.io/ivye/hanzi/ 。建议用 Safari 打开后「添加到主屏幕」；「学习记录」页可以生成学习报告，复制后发微信。
 
 笔顺数据 `strokes.json` 来自 [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data)（基于 Make Me a Hanzi，Arphic Public License），只截取了字库里用到的字。

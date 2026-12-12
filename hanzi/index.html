@@ -7,9 +7,12 @@
 <meta name="description" content="每天十分钟，积累华文字库">
 <meta name="theme-color" content="#c8102e">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="每日识字">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <style>
 :root{
   --bg:#fbf6ee; --card:#ffffff; --ink:#2b2622; --muted:#7b716a; --line:#eadfce;
@@ -34,7 +37,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font-family:"Nunito","Noto Sans SC",system-ui,sans-serif;
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
   min-height:100vh;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .wrap{max-width:720px;margin:0 auto;padding-block:16px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -186,7 +189,7 @@ input[type=text],input[type=number],select{font:inherit;padding:12px;border-radi
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.7.3/dist/hanzi-writer.min.js" defer></script>
+<script src="vendor/hanzi-writer.min.js" defer></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>

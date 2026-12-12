@@ -41,6 +41,11 @@
     return defaults();
   }
   let S = load();
+  // opened as a normal website (GitHub Pages etc.) rather than inside claude.ai
+  const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   let view = 'home';
 
   // --- cloud sync (artifact db): kids/<id>, one document per kid ---
@@ -182,15 +187,12 @@
   }
 
   // ---------- stroke order (Hanzi Writer, optional) ----------
-  // stroke data ships beside the page (strokes.json); falls back to Hanzi Writer's CDN data
+  // stroke data for every character ships beside the page (strokes.json): nothing is fetched from
+  // outside the site, so it works in mainland China too
   let strokesP = null;
   function strokeData(ch, onLoad, onError) {
     strokesP = strokesP || fetch('strokes.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
-    strokesP.then(all => {
-      if (all[ch]) return onLoad(all[ch]);
-      fetch('https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/' + encodeURIComponent(ch) + '.json')
-        .then(r => r.json()).then(onLoad).catch(onError);
-    });
+    strokesP.then(all => { if (all[ch]) onLoad(all[ch]); else onError(); });
   }
   function mountWriter(el, ch, mode) {
     if (!window.HanziWriter || !el) return null;
@@ -224,12 +226,22 @@
   }
 
   // ---------- HOME ----------
+  function banner() {
+    const box = (bg, fg, html) => `<div style="background:${bg};color:${fg};border-radius:14px;padding:12px 14px;font-size:14px;font-weight:800;margin:0 0 16px;display:flex;gap:8px;align-items:flex-start">${html}</div>`;
+    if (inWeChat) return box('var(--red-soft)', 'var(--red)', '⚠️ 你在微信里打开，微信可能会清掉学习记录。请点右上角「···」→「在浏览器中打开」（iPhone 选 Safari），再添加到主屏幕。');
+    let off = false; try { off = localStorage.getItem(KEY + '-tip') === '1'; } catch (e) {}
+    if (!STANDALONE || !isIOS || navigator.standalone || off) return '';
+    setTimeout(() => { const x = document.getElementById('tipx'); if (x) x.onclick = () => { try { localStorage.setItem(KEY + '-tip', '1'); } catch (e) {} x.parentNode.remove(); }; }, 0);
+    return box('var(--gold-soft)', 'var(--ink)', '<span style="flex:1">💡 点 Safari 底部的「分享」→「添加到主屏幕」，以后从桌面图标打开，就像一个 App，学习记录也更不容易丢。</span><button id="tipx" aria-label="不再显示">✕</button>');
+  }
+
   function home() {
     current = null;
     $app.innerHTML = `
       <div class="top"><h1><span class="logo">字</span>每日识字</h1>
         <button class="icon-btn" id="set" aria-label="家长设置">⚙️</button></div>
       <p class="muted" style="margin:0 0 16px">每天 10 分钟，一点一点认识更多华文字。<br>Who's practising today?</p>
+      ${banner()}
       <div class="kids">${S.kids.map((k, i) => {
         const p = plan(k), done = (k.history[today()] || {}).done;
         return `<button class="card kid" data-i="${i}">
@@ -400,7 +412,7 @@
     stage.innerHTML = `<span class="tag new">✨ 新字 New</span>
       ${charPanel(x, true)}
       <div class="tools">
-        <button class="tool" id="spk">🔊 读音</button>
+        <button class="tool" id="spk">🔊 读音</button>${isIOS ? '<span class="muted small" style="align-self:center">听不到？关掉 iPhone 静音开关</span>' : ''}
         <button class="tool needs-writer" id="anim">▶ 笔顺</button>
         <button class="tool needs-writer" id="trace">✍️ 写一写</button>
       </div>
@@ -618,7 +630,7 @@
     const m = document.createElement('div'); m.className = 'modal';
     const lv = { l1: '刚学', l2: '熟悉中', l3: '记得不错', l4: '牢牢记住 🏅' }[level(card)];
     m.innerHTML = `<div class="card">${charPanel(x, true)}
-      <div class="tools"><button class="tool" id="spk">🔊 读音</button><button class="tool needs-writer" id="anim">▶ 笔顺</button><button class="tool needs-writer" id="trace">✍️ 写一写</button></div>
+      <div class="tools"><button class="tool" id="spk">🔊 读音</button>${isIOS ? '<span class="muted small" style="align-self:center">听不到？关掉 iPhone 静音开关</span>' : ''}<button class="tool needs-writer" id="anim">▶ 笔顺</button><button class="tool needs-writer" id="trace">✍️ 写一写</button></div>
       ${wordsHTML(x)}
       <div class="muted small" style="text-align:center">${lv} · 答对 ${card.ok || 0} 次 · 下次复习 ${card.due <= today() ? '今天' : card.due}</div>
       <button class="btn ghost block" id="close">关闭</button></div>`;
@@ -628,6 +640,39 @@
     say(x.c);
     m.querySelector('#close').onclick = () => m.remove();
     m.onclick = e => { if (e.target === m) m.remove(); };
+  }
+
+  // ---------- REPORT (copy text, send by WeChat) ----------
+  function reportText(k) {
+    const wk = ['日', '一', '二', '三', '四', '五', '六'], d = new Date(), h = k.history[today()] || {};
+    const t = (h.right || 0) + (h.wrong || 0);
+    const newToday = learned(k).filter(c => k.cards[c].first === today() && !k.cards[c].known);
+    let days = 0, mins = 0;
+    for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); const r = k.history[dayStr(x)] || {}; if ((r.sec || 0) >= 60) days++; mins += (r.sec || 0); }
+    const weak = learned(k).filter(c => (k.cards[c].bad || 0) >= 2 && k.cards[c].box < 3).sort((a, b) => k.cards[b].bad - k.cards[a].bad).slice(0, 8);
+    return [
+      `【每日识字 · ${k.name}】${d.getMonth() + 1}/${d.getDate()} 周${wk[d.getDay()]}`,
+      `今天：练习 ${Math.round((h.sec || 0) / 60)} 分钟${h.done ? ' ✅' : ''}，学了 ${h.newCount || 0} 个新字，复习 ${h.reviewed || 0} 次${t ? '（正确率 ' + Math.round((h.right || 0) / t * 100) + '%）' : ''}`,
+      newToday.length ? '今天的新字：' + newToday.join(' ') : '',
+      weak.length ? '还要多练：' + weak.join(' ') : '',
+      `最近 7 天：练了 ${days} 天，共 ${Math.round(mins / 60)} 分钟`,
+      `累计：认识 ${learned(k).length} 个字，牢牢记住 ${mastered(k).length} 个，连续 ${streak(k)} 天，⭐ ${k.stars}`
+    ].filter(Boolean).join('\n');
+  }
+  function showReport(k) {
+    const text = reportText(k);
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card"><b style="font-size:18px">学习报告</b>
+      <textarea readonly id="rp" style="width:100%;min-height:180px;font:15px/1.6 inherit;font-family:inherit;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);resize:none"></textarea>
+      <div class="muted small">复制后粘贴到微信，发给爸爸妈妈。</div>
+      <div class="row"><button class="btn ghost" id="rc">关闭</button><button class="btn" id="rcp">复制</button></div></div>`;
+    document.body.appendChild(m);
+    const ta = m.querySelector('#rp'); ta.value = text;
+    m.querySelector('#rc').onclick = () => m.remove();
+    m.querySelector('#rcp').onclick = () => {
+      const fallback = () => { ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? '已复制，去微信粘贴吧' : '已选中，请长按选择「拷贝」'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('已复制，去微信粘贴吧'), fallback); else fallback();
+    };
   }
 
   // ---------- STATS (学习记录) ----------
@@ -686,6 +731,8 @@
           }).join('')}</tbody></table></div>
       </div>`;
     document.getElementById('back').onclick = () => go(opts && opts.from === 'settings' ? 'settings' : 'kid');
+    $app.insertAdjacentHTML('beforeend', '<button class="btn block" id="rep" style="margin-top:16px">📤 生成学习报告（发微信给爸爸妈妈）</button>');
+    document.getElementById('rep').onclick = () => showReport(k);
     const cw = document.getElementById('cw'), tip = document.getElementById('tip');
     cw.querySelectorAll('.bar').forEach(g => {
       const show = () => {
@@ -719,7 +766,7 @@
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:16px">
         <h3>备份 / 换设备</h3>
-        <p class="muted small" style="margin:0">在 claude.ai 登录打开时，进度会自动同步到各个设备；其他情况下进度只保存在这台设备的浏览器里，换设备前可以先下载备份，再到新设备上导入。</p>
+        <p class="muted small" style="margin:0">${STANDALONE ? '进度保存在这台手机/平板的浏览器里。不要清除浏览器数据；换设备前先下载备份，再到新设备上导入。' : '在 claude.ai 登录打开时，进度会自动同步到各个设备；其他情况下进度只保存在这台设备的浏览器里，换设备前可以先下载备份，再到新设备上导入。'}</p>
         <div class="row"><button class="btn ghost" id="exp">⬇ 下载备份</button><button class="btn ghost" id="imp">⬆ 导入备份</button></div>
         <input type="file" id="file" accept="application/json,.json" hidden>
       </div>`;
