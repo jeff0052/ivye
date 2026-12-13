@@ -28,16 +28,24 @@
   const MAX_BOX = INTERVAL.length - 1;
   const MASTER_BOX = 6;
   const SESSION_SEC = 600;
-  const AVATARS = ['🐯', '🐲', '🐼', '🦊', '🐵', '🐶', '🐱', '🦁', '🐸', '🐧', '🚀', '⚽', '🎮', '🦖'];
+  // the 12 zodiac animals first (哥哥属蛇 🐍, 弟弟属羊 🐑), then a few extras
+  const AVATARS = ['🐭', '🐮', '🐯', '🐰', '🐲', '🐍', '🐴', '🐑', '🐵', '🐔', '🐶', '🐷', '🐼', '🦊', '🐱', '🦁', '🐸', '🐧', '🚀', '⚽', '🎮', '🦖'];
 
   // ---------- storage ----------
   const KEY = 'hanzi-daily-v1';
   function blankKid(id, name, avatar, perDay) {
     return { id, name, avatar, perDay, cards: {}, history: {}, stars: 0, updated: 0 };
   }
-  function defaults() { return { kids: [blankKid('kid1', '哥哥', '🐲', 6), blankKid('kid2', '弟弟', '🐯', 4)] }; }
+  function defaults() { return { kids: [blankKid('kid1', '哥哥', '🐍', 6), blankKid('kid2', '弟弟', '🐑', 4)] }; }
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.kids) && s.kids.length) return s; } catch (e) {}
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.kids) && s.kids.length) {
+        // one-time switch from the old placeholder avatars to the boys' zodiac animals
+        s.kids.forEach(k => { if (k.id === 'kid1' && k.avatar === '🐲') k.avatar = '🐍'; if (k.id === 'kid2' && k.avatar === '🐯') k.avatar = '🐑'; });
+        return s;
+      }
+    } catch (e) {}
     return defaults();
   }
   let S = load();
