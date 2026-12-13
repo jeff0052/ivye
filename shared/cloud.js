@@ -51,29 +51,41 @@
     return appP;
   }
 
-  // ---- files (videos): cloud storage. Pages that need it load cloud.js with data-storage ----
-  async function getStore() {
+  // ---- files (videos): PG-mode cloud storage buckets. Pages that need it load cloud.js with data-storage ----
+  async function bucketOf(name) {
     const app = await getApp();
-    if (typeof app.uploadFile !== 'function') throw new Error('storage_not_loaded');
-    return app;
+    if (!app.storage || typeof app.storage.from !== 'function') throw new Error('storage_not_loaded');
+    return app.storage.from(name);
   }
-  // upload a Blob to <dir>/<device>/<name>; resolves to the fileID
-  async function upload(dir, name, blob, onProgress) {
+  // upload a Blob to <device>/<name> in the bucket; resolves to the object path
+  async function upload(bucket, name, blob) {
     if (!enabled) throw new Error('sync_off');
-    const app = await getStore();
-    const r = await app.uploadFile({ cloudPath: dir + '/' + device + '/' + name, filePath: blob, onUploadProgress: onProgress });
-    if (!r || !r.fileID) throw new Error((r && (r.code || r.message)) || 'upload_failed');
-    return r.fileID;
-  }
-  // temporary download URLs for fileIDs: { fileID: url }
-  async function fileUrls(ids) {
-    const out = {}; ids = ids.filter(Boolean);
-    if (!ids.length) return out;
-    const app = await getStore();
-    for (let i = 0; i < ids.length; i += 50) {
-      const r = await app.getTempFileURL({ fileList: ids.slice(i, i + 50).map(fileID => ({ fileID, maxAge: 3 * 3600 })) });
-      ((r && r.fileList) || []).forEach(f => { if (f.tempFileURL) out[f.fileID] = f.tempFileURL; });
+    const path = device + '/' + name;
+    // raw bytes, not a Blob: the SDK wraps a Blob in multipart form data, which the storage gateway rejects
+    const body = typeof blob.arrayBuffer === 'function' ? await blob.arrayBuffer() : blob;
+    const B = await bucketOf(bucket);
+    // the storage gateway's own connection to COS fails now and then: retry a few times
+    let err = null;
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise(r => setTimeout(r, 1500 * i));
+      try {
+        const r = await B.upload(path, body, { contentType: blob.type || 'application/octet-stream', upsert: true });
+        if (r && r.error) throw new Error(r.error.message || r.error.code || JSON.stringify(r.error));
+        return path;
+      } catch (e) { err = e; }
     }
+    throw err;
+  }
+  // signed download URLs (3 hours) for object paths: { path: url }
+  async function fileUrls(bucket, paths) {
+    const out = {}; paths = paths.filter(Boolean);
+    if (!paths.length) return out;
+    const B = await bucketOf(bucket);
+    await Promise.all(paths.map(async p => {
+      const r = await B.createSignedUrl(p, 3 * 3600);
+      const d = (r && (r.data || r)) || {}, u = d.signedUrl || d.signedURL || d.fullSignedURL;
+      if (u) out[p] = u; else if (r && r.error) throw new Error(r.error.message || 'sign_failed');
+    }));
     return out;
   }
 

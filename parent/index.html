@@ -275,7 +275,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
   function bindFit() {
     document.querySelectorAll('[data-fid]').forEach(b => { b.onclick = async () => {
       b.disabled = true; b.textContent = '加载中…';
-      try { const u = (await CloudSync.fileUrls([b.dataset.fid]))[b.dataset.fid]; if (!u) throw new Error('no_url');
+      try { const u = (await CloudSync.fileUrls('fitness-videos', [b.dataset.fid]))[b.dataset.fid]; if (!u) throw new Error('no_url');
         const v = document.createElement('video'); v.className = 'vid'; v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.src = u;
         b.closest('.exr').after(v); b.remove(); v.play().catch(() => {});
       } catch (e) { b.disabled = false; b.textContent = '加载失败，重试'; }

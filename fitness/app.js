@@ -170,6 +170,8 @@
         if (stop) return;
         const t = v.currentTime;
         if (t !== lastT) {
+          // frames too far apart (slow phone): play slower so no rep slips between two looks
+          if (lastT >= 0 && t - lastT > 0.45 && v.playbackRate > 0.5) v.playbackRate = Math.max(0.5, v.playbackRate / 2);
           lastT = t;
           let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
           let r = null; try { r = lm.detectForVideo(v, ts); } catch (e) {}
@@ -184,6 +186,9 @@
         if (t >= dur) return finish();
         requestAnimationFrame(tick);
       };
+      // the first inference is slow (model warm-up): do it on the paused first frame, or the video
+      // would run on for seconds and the first reps would be skipped
+      try { lastTs = performance.now(); lm.detectForVideo(v, lastTs); } catch (e) {}
       v.play().then(() => requestAnimationFrame(tick)).catch(() => {
         // autoplay refused: step through by seeking instead (slower but works everywhere)
         let t = 0; const step = 1 / 8;
@@ -343,8 +348,8 @@
     try {
       const stamp = d + '-' + L.id + '-' + Date.now().toString(36);
       const ext = L.clip ? (/mp4/.test(L.clip.type) ? 'mp4' : 'webm') : '';
-      const video = L.clip ? await CloudSync.upload('fitness', `${who}/${stamp}.${ext}`, L.clip, p => { if (p && p.total) { L.pct = Math.round(p.loaded / p.total * 100); paintUp(); } }) : '';
-      const thumb = L.thumb ? await CloudSync.upload('fitness', `${who}/${stamp}.jpg`, L.thumb) : '';
+      const video = L.clip ? await CloudSync.upload('fitness-videos', `${who}/${stamp}.${ext}`, L.clip) : '';
+      const thumb = L.thumb ? await CloudSync.upload('fitness-videos', `${who}/${stamp}.jpg`, L.thumb) : '';
       const r = S.p[who].days[d] && S.p[who].days[d].ex[L.id];
       if (r) { if (video) r.video = video; if (thumb) r.thumb = thumb; S.who === who ? save() : sync(who); }
       L.up = 'ok';
