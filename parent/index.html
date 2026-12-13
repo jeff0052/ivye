@@ -82,6 +82,23 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .pick{display:flex;gap:14px;align-items:center;background:var(--card);border-radius:18px;padding:18px;text-decoration:none;color:var(--ink);border:1.5px solid var(--line)}
 .pick .av{font-size:34px;line-height:1}
 .pick b{display:block;font-size:19px}
+.tag.fitness{background:var(--warn-soft);color:var(--warn)}
+.exl{display:grid;gap:8px;margin-bottom:12px}
+.exr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg)}
+.exr.ok{background:var(--good-soft)}
+.exr .nm{font-weight:800;flex:none;min-width:5.5em}
+.exr .info{flex:1;min-width:0;font-size:14px}
+.exr .info .t{color:var(--warn);font-weight:700}
+.vbtn{flex:none;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:800;font-size:13px}
+.vid{width:100%;max-height:60vh;border-radius:12px;background:#000;margin-top:6px}
+.dots{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:10px;text-align:center}
+.dots i{display:block;aspect-ratio:1;border-radius:6px;background:var(--bg);font-style:normal;font-size:11px;line-height:1;display:grid;place-items:center;color:var(--muted)}
+.dots i.ok{background:var(--good);color:#fff} .dots i.part{background:var(--warn-soft);color:var(--warn)}
+.pay{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pay:last-child{border-bottom:0}
+.pay b{font-size:20px;font-variant-numeric:tabular-nums}
+.pbtn{padding:8px 12px;border-radius:12px;font-weight:800;font-size:14px;background:var(--accent);color:#fff;flex:none}
+.pbtn.done{background:var(--good-soft);color:var(--good)}
 @media (max-width:420px){.nums{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
@@ -93,7 +110,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
   <p class="muted small foot" id="foot"></p>
 </div>
 <script src="../shared/cloud-config.js"></script>
-<script src="../shared/cloud.js"></script>
+<script src="../shared/cloud.js" data-storage></script>
 <script>
 (function () {
   'use strict';
@@ -105,7 +122,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
   const wk = ['日', '一', '二', '三', '四', '五', '六'];
   // one page per subject: ?app=hanzi (华文) or ?app=english (英文); never mixed
   const VIEWS = { hanzi: { title: '华文识字', empty: '孩子们在识字网站练习一次（保持联网几秒）后，刷新这页就能看到。' },
-                  english: { title: '英文阅读', empty: '在英语网站读完一篇（保持联网几秒）后，刷新这页就能看到。' } };
+                  english: { title: '英文阅读', empty: '在英语网站读完一篇（保持联网几秒）后，刷新这页就能看到。' },
+                  fitness: { title: '爸妈运动', empty: '爸爸妈妈在「每天练一练」里打开一次（保持联网几秒）后，刷新这页就能看到。' } };
   const VIEW = new URLSearchParams(location.search).get('app');
   const V = VIEWS[VIEW];
   if (V) {
@@ -131,13 +149,14 @@ h1,h2,h3{margin:0;text-wrap:balance}
   function learners(rows) {
     const groups = {};
     rows.forEach(r => {
-      if (!r || (r.app !== 'hanzi' && r.app !== 'english')) return;
-      const key = r.app === 'hanzi' ? 'hanzi:' + (r.kid || r.name) : 'english:' + (r.name || '');
+      if (!r || (r.app !== 'hanzi' && r.app !== 'english' && r.app !== 'fitness')) return;
+      const key = r.app === 'hanzi' ? 'hanzi:' + (r.kid || r.name) : r.app === 'fitness' ? 'fitness:' + (r.who || r.name) : 'english:' + (r.name || '');
       (groups[key] = groups[key] || []).push(r);
     });
     return Object.entries(groups).map(([key, rs]) => {
       rs.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       const top = rs[0];
+      if (top.app === 'fitness') return fitLearner(key, rs);
       const L = { key, app: top.app, name: top.name || (top.app === 'english' ? '英语学习者' : '小朋友'), avatar: top.app === 'english' ? '📖' : (top.avatar || '🙂'),
         updated: Math.max(...rs.map(r => r.syncedAt || r.updated || 0)), devices: rs.length,
         days: mergeDays(rs.map(r => r.app === 'hanzi' ? r.history : r.days)) };
@@ -154,7 +173,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
         L.articles = Object.values(arts).sort((a, b) => String(b.readOn || '').localeCompare(String(a.readOn || '')));
       }
       return L;
-    }).sort((a, b) => (a.app === b.app ? a.key.localeCompare(b.key) : a.app === 'hanzi' ? -1 : 1));
+    }).sort((a, b) => (a.app === b.app ? (a.app === 'fitness' ? (a.key === 'fitness:dad' ? -1 : 1) : a.key.localeCompare(b.key)) : a.app === 'hanzi' ? -1 : 1));
   }
   function streak(days) {
     let n = 0; const d = new Date();
@@ -187,6 +206,88 @@ h1,h2,h3{margin:0;text-wrap:balance}
           <text x="${Lp + i * bw + bw / 2}" y="${H - 6}" class="ax" text-anchor="middle">${i === N - 1 ? '今' : r.d.getDate()}</text></g>`;
       }).join('')}
       <line x1="${Lp}" x2="${W - R}" y1="${y(10)}" y2="${y(10)}" class="target"/></svg><div class="tip" hidden></div></div>`;
+  }
+
+  // ---------- 爸妈运动 (app: 'fitness') ----------
+  const FEX = [['sit', '坐姿起立'], ['wall', '靠墙俯卧撑'], ['heel', '扶椅提踵']];
+  const fDone = h => !!h && FEX.every(([id]) => h.ex && h.ex[id] && h.ex[id].ok);
+  const ymOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  function fitLearner(key, rs) {
+    const top = rs[0], days = {};
+    // same person on several phones: per day and exercise keep the recognised attempt, then the latest
+    rs.forEach(r => Object.entries(r.days || {}).forEach(([d, h]) => {
+      if (!/^\d{4}-\d\d-\d\d$/.test(d) || !h || typeof h !== 'object') return;
+      const o = days[d] = days[d] || { ex: {} };
+      Object.entries(h.ex || {}).forEach(([id, e]) => { const c = o.ex[id];
+        if (!c || (e.ok && !c.ok) || (!!e.ok === !!c.ok && String(e.at || '') > String(c.at || ''))) o.ex[id] = e; });
+    }));
+    Object.values(days).forEach(h => { h.done = fDone(h); });
+    return { key, app: 'fitness', who: top.who, name: top.name || '家人', avatar: top.avatar || '🙂', rate: top.rate || 50, days,
+      updated: Math.max(...rs.map(r => r.syncedAt || r.updated || 0)), devices: rs.length };
+  }
+  function fStreak(days) {
+    let n = 0; const d = new Date();
+    if (!fDone(days[dayStr(d)])) d.setDate(d.getDate() - 1);
+    while (fDone(days[dayStr(d)])) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  const fMonth = (L, ym) => Object.keys(L.days).filter(d => d.startsWith(ym) && L.days[d].done).length;
+  // settlements are kept in this parent device's own row (app 'fitness-pay'); every parent device's rows are merged
+  let PAID = {};
+  function paidFrom(rows) {
+    const out = {};
+    rows.filter(r => r && r.app === 'fitness-pay').forEach(r => Object.entries(r.paid || {}).forEach(([k, v]) => { if (v && (!out[k] || (v.at || 0) > (out[k].at || 0))) out[k] = v; }));
+    return out;
+  }
+  function fitCard(L, idx) {
+    const t = today(), h = L.days[t] || { ex: {} };
+    let w = 0; const d0 = new Date(), back = (d0.getDay() + 6) % 7;
+    for (let i = 0; i <= back; i++) { const x = new Date(); x.setDate(x.getDate() - i); if ((L.days[dayStr(x)] || {}).done) w++; }
+    const now = new Date(), ym = ymOf(now), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1), pym = ymOf(prev);
+    const exRow = (d, hh) => FEX.map(([id, nm]) => { const e = (hh.ex || {})[id];
+      return `<div class="exr ${e && e.ok ? 'ok' : ''}"><span class="nm">${e && e.ok ? '✓' : '○'} ${nm}</span><span class="info">${e ? (e.ok ? `${esc(e.reps)} 个 · 标准 ${esc(e.good)} 个 · ${esc(e.at || '')}` : `没认出来（试了 ${esc(e.tries || 1)} 次）`) + (e.tips && e.tips.length ? `<br><span class="t">${e.tips.map(esc).join('；')}</span>` : '') : '<span class="muted">还没做</span>'}</span>
+        ${e && e.video ? `<button class="vbtn" data-fid="${esc(e.video)}" data-d="${esc(d)}">▶ 视频</button>` : ''}</div>`; }).join('');
+    const yd = new Date(); yd.setDate(yd.getDate() - 1); const ys = dayStr(yd), yh = L.days[ys];
+    const dots = []; for (let i = 13; i >= 0; i--) { const x = new Date(); x.setDate(x.getDate() - i); const r = L.days[dayStr(x)];
+      const part = r && r.ex && Object.values(r.ex).some(e => e && e.ok);
+      dots.push(`<i class="${r && r.done ? 'ok' : part ? 'part' : ''}" title="${x.getMonth() + 1}/${x.getDate()}">${i ? x.getDate() : '今'}</i>`); }
+    const payRow = (label, key, amount) => { const p = PAID[key], paid = p && p.amount > 0;
+      return `<div class="pay"><div><div class="small muted">${label}</div><b>¥${amount}</b>${paid ? ` <span class="small muted">已付 ¥${esc(p.amount)}${p.amount !== amount ? '（之后又挣了 ¥' + (amount - p.amount) + '）' : ''}</span>` : ''}</div>
+        ${paid || amount > 0 ? `<button class="pbtn ${paid ? 'done' : ''}" data-pay="${esc(key)}" data-amt="${amount}">${paid ? '✓ 已结清（撤销）' : '标记已结清'}</button>` : ''}</div>`; };
+    return `<section class="card">
+      <div class="ch"><span class="av">${esc(L.avatar)}</span><div><h2>${esc(L.name)}<span class="tag fitness">运动</span></h2>
+        <div class="muted small">最后同步：${esc(when(L.updated))}${L.devices > 1 ? ` · ${L.devices} 台设备` : ''}</div></div></div>
+      <div class="sec"><div class="lbl">今天 ${h.done ? '· ✓ 三个动作都完成' : ''}</div><div class="exl">${exRow(t, h)}</div></div>
+      <div class="nums">
+        <div class="num"><b>¥${fMonth(L, ym) * L.rate}</b><span>本月奖励</span></div>
+        <div class="num"><b>${fMonth(L, ym)}</b><span>本月练完天数</span></div>
+        <div class="num"><b>${fStreak(L.days)}</b><span>连续天数</span></div>
+        <div class="num"><b>${w}/7</b><span>本周</span></div>
+      </div>
+      <div class="dots" aria-label="最近 14 天">${dots.join('')}</div>
+      <p class="muted small" style="margin:6px 0 0">绿色：三个动作都完成；黄色：做了一部分</p>
+      ${yh ? `<div class="sec"><div class="lbl">昨天${yh.done ? ' · ✓ 完成' : ''}</div><div class="exl">${exRow(ys, yh)}</div></div>` : ''}
+      <div class="sec"><div class="lbl">奖励结算（每天 ¥${esc(L.rate)}）</div>
+        ${payRow(`${now.getMonth() + 1} 月（进行中）`, L.who + ':' + ym, fMonth(L, ym) * L.rate)}
+        ${payRow(`${prev.getMonth() + 1} 月`, L.who + ':' + pym, fMonth(L, pym) * L.rate)}</div>
+    </section>`;
+  }
+  function bindFit() {
+    document.querySelectorAll('[data-fid]').forEach(b => { b.onclick = async () => {
+      b.disabled = true; b.textContent = '加载中…';
+      try { const u = (await CloudSync.fileUrls([b.dataset.fid]))[b.dataset.fid]; if (!u) throw new Error('no_url');
+        const v = document.createElement('video'); v.className = 'vid'; v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.src = u;
+        b.closest('.exr').after(v); b.remove(); v.play().catch(() => {});
+      } catch (e) { b.disabled = false; b.textContent = '加载失败，重试'; }
+    }; });
+    document.querySelectorAll('[data-pay]').forEach(b => { b.onclick = async () => {
+      const k = b.dataset.pay, cur = PAID[k], paid = cur && cur.amount > 0;
+      if (!paid && !confirm(`确认已经把 ¥${b.dataset.amt} 转给${k.startsWith('dad') ? '爸爸' : '妈妈'}了吗？`)) return;
+      PAID[k] = { amount: paid ? 0 : +b.dataset.amt, at: Date.now() };
+      const mine = {}; Object.entries(PAID).forEach(([kk, v]) => { mine[kk] = v; });
+      CloudSync.push('fitness-pay', { app: 'fitness-pay', paid: mine, updated: Date.now() }); CloudSync.flush();
+      b.textContent = '保存中…'; b.disabled = true; setTimeout(load, 2500);
+    }; });
   }
 
   function card(L, idx) {
@@ -236,8 +337,9 @@ h1,h2,h3{margin:0;text-wrap:balance}
       document.getElementById('rf').hidden = true;
       $m.innerHTML = `<div style="display:grid;gap:12px">
         <a class="pick" href="?app=hanzi"><span class="av">🐍🐑</span><span><b>华文识字</b><span class="muted small">哥哥、弟弟每天认字的进度</span></span></a>
-        <a class="pick" href="?app=english"><span class="av">📖</span><span><b>英文阅读</b><span class="muted small">每天读英文、背单词的进度</span></span></a></div>
-        <p class="muted small" style="margin-top:12px">两个页面可以分别「添加到主屏幕」，以后直接打开想看的那一个。</p>`;
+        <a class="pick" href="?app=english"><span class="av">📖</span><span><b>英文阅读</b><span class="muted small">每天读英文、背单词的进度</span></span></a>
+        <a class="pick" href="?app=fitness"><span class="av">💪</span><span><b>爸妈运动</b><span class="muted small">爸爸妈妈每天的力量训练、视频和奖励</span></span></a></div>
+        <p class="muted small" style="margin-top:12px">每个页面都可以分别「添加到主屏幕」，以后直接打开想看的那一个。</p>`;
       return;
     }
     if (window.CloudSync && CloudSync.onOldSite) {
@@ -251,7 +353,15 @@ h1,h2,h3{margin:0;text-wrap:balance}
     try {
       const rows = await CloudSync.pullAll();
       const Ls = learners(rows).filter(L => L.app === VIEW);
+      if (VIEW === 'fitness') PAID = paidFrom(rows);
       if (!Ls.length) { $m.innerHTML = `<div class="note"><b>已连接，暂时还没有记录</b><p class="muted small" style="margin:6px 0 0">${esc(V.empty)}</p></div>`; return; }
+      if (VIEW === 'fitness') {
+        $m.innerHTML = `<div class="today">${Ls.map(L => { const h = L.days[today()] || {}, n = FEX.filter(([id]) => h.ex && h.ex[id] && h.ex[id].ok).length;
+          return `<div class="tday ${h.done ? 'ok' : n ? '' : 'no'}"><span class="av">${esc(L.avatar)}</span><div><b>${esc(L.name)}</b><span class="small">${h.done ? '✓ 今天练完了' : n ? `做了 ${n}/3 个动作` : '今天还没练'}</span></div></div>`; }).join('')}</div>` + Ls.map(fitCard).join('');
+        bindFit();
+        document.getElementById('foot').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + ' · 每天三个动作都被识别出来，记 ¥50；视频由手机压缩后上传';
+        return;
+      }
       const strip = `<div class="today">${Ls.map(L => { const h = L.days[today()] || {}, ok = h.done || (h.sec || 0) >= GOAL;
         return `<div class="tday ${ok ? 'ok' : (h.sec || 0) >= 60 ? '' : 'no'}"><span class="av">${esc(L.avatar)}</span><div><b>${esc(L.name)}</b><span class="small">${ok ? '✓ 今天完成' : (h.sec || 0) >= 60 ? `练了 ${mins(h.sec)} 分钟` : '今天还没练'}</span></div></div>`; }).join('')}</div>`;
       $m.innerHTML = strip + Ls.map(card).join('');

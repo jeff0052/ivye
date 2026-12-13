@@ -15,6 +15,8 @@
   const enabled = !!cfg.env && !inClaude && (onHome || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const here = (document.currentScript && document.currentScript.src) || '';
   const sdkUrl = here.replace(/cloud\.js(\?.*)?$/, 'cloudbase.min.js');
+  const wantStorage = !!(document.currentScript && document.currentScript.hasAttribute('data-storage'));
+  const storageUrl = here.replace(/cloud\.js(\?.*)?$/, 'cloudbase-storage.min.js');
   const COLL = cfg.collection || 'progress';
 
   // one id per device, so two tablets never overwrite each other's records
@@ -22,13 +24,17 @@
   try { device = localStorage.getItem('learn-device-id') || ''; if (!device) { device = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('learn-device-id', device); } } catch (e) { device = 'd-nostore'; }
 
   let appP = null, status = enabled ? 'idle' : 'off', lastError = null, lastOk = 0;
-  function loadSDK() {
+  function loadScript(src) {
     return new Promise((res, rej) => {
-      if (window.cloudbase) return res();
       const s = document.createElement('script');
-      s.src = sdkUrl; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error('sdk_load_failed'));
+      s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error('sdk_load_failed'));
       document.head.appendChild(s);
     });
+  }
+  // the storage module must register on window.cloudbase before init(): a second init would sign in again as a new device
+  async function loadSDK() {
+    if (!window.cloudbase) await loadScript(sdkUrl);
+    if (wantStorage && !window.__cloudbaseStorage) { await loadScript(storageUrl); window.__cloudbaseStorage = true; }
   }
   function getApp() {
     if (!appP) {
@@ -43,6 +49,32 @@
       appP.catch(() => { appP = null; });
     }
     return appP;
+  }
+
+  // ---- files (videos): cloud storage. Pages that need it load cloud.js with data-storage ----
+  async function getStore() {
+    const app = await getApp();
+    if (typeof app.uploadFile !== 'function') throw new Error('storage_not_loaded');
+    return app;
+  }
+  // upload a Blob to <dir>/<device>/<name>; resolves to the fileID
+  async function upload(dir, name, blob, onProgress) {
+    if (!enabled) throw new Error('sync_off');
+    const app = await getStore();
+    const r = await app.uploadFile({ cloudPath: dir + '/' + device + '/' + name, filePath: blob, onUploadProgress: onProgress });
+    if (!r || !r.fileID) throw new Error((r && (r.code || r.message)) || 'upload_failed');
+    return r.fileID;
+  }
+  // temporary download URLs for fileIDs: { fileID: url }
+  async function fileUrls(ids) {
+    const out = {}; ids = ids.filter(Boolean);
+    if (!ids.length) return out;
+    const app = await getStore();
+    for (let i = 0; i < ids.length; i += 50) {
+      const r = await app.getTempFileURL({ fileList: ids.slice(i, i + 50).map(fileID => ({ fileID, maxAge: 3 * 3600 })) });
+      ((r && r.fileList) || []).forEach(f => { if (f.tempFileURL) out[f.fileID] = f.tempFileURL; });
+    }
+    return out;
   }
 
   const pending = {};
@@ -110,7 +142,7 @@
   }
 
   window.CloudSync = {
-    enabled, push, flush, pullAll, device, onOldSite, moveUrl, moved, home: homeOrigin,
+    enabled, push, flush, pullAll, upload, fileUrls, device, onOldSite, moveUrl, moved, home: homeOrigin,
     get status() { return status; }, get error() { return lastError; }, get lastOk() { return lastOk; }
   };
 })();
