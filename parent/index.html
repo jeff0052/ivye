@@ -79,13 +79,16 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .err{background:var(--warn-soft);color:var(--warn);border-radius:14px;padding:14px;font-weight:700}
 .err ol{margin:8px 0 0;padding-left:20px;font-weight:500;color:var(--ink)}
 .foot{margin-top:8px;text-align:center}
+.pick{display:flex;gap:14px;align-items:center;background:var(--card);border-radius:18px;padding:18px;text-decoration:none;color:var(--ink);border:1.5px solid var(--line)}
+.pick .av{font-size:34px;line-height:1}
+.pick b{display:block;font-size:19px}
 @media (max-width:420px){.nums{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="head"><div><div class="muted small" id="date"></div><h1>孩子们的学习</h1></div><button class="refresh" id="rf">刷新</button></div>
+  <div class="head"><div><div class="muted small" id="date"></div><h1 id="ttl">家长查看</h1></div><button class="refresh" id="rf">刷新</button></div>
   <div id="main"><div class="note">正在读取…</div></div>
   <p class="muted small foot" id="foot"></p>
 </div>
@@ -100,6 +103,15 @@ h1,h2,h3{margin:0;text-wrap:balance}
   const dayStr = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const today = () => dayStr(new Date());
   const wk = ['日', '一', '二', '三', '四', '五', '六'];
+  // one page per subject: ?app=hanzi (华文) or ?app=english (英文); never mixed
+  const VIEWS = { hanzi: { title: '华文识字', empty: '孩子们在识字网站练习一次（保持联网几秒）后，刷新这页就能看到。' },
+                  english: { title: '英文阅读', empty: '在英语网站读完一篇（保持联网几秒）后，刷新这页就能看到。' } };
+  const VIEW = new URLSearchParams(location.search).get('app');
+  const V = VIEWS[VIEW];
+  if (V) {
+    document.getElementById('ttl').textContent = V.title; document.title = V.title + ' · 家长查看';
+    const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (m) m.content = V.title;   // home-screen icon label
+  }
   const nd = new Date(); document.getElementById('date').textContent = `${nd.getMonth() + 1} 月 ${nd.getDate()} 日 · 周${wk[nd.getDay()]}`;
 
   // ---- combine the records one learner left on several devices ----
@@ -220,8 +232,16 @@ h1,h2,h3{margin:0;text-wrap:balance}
 
   async function load() {
     const cfg = window.CLOUD_CONFIG || {};
+    if (!V) {
+      document.getElementById('rf').hidden = true;
+      $m.innerHTML = `<div style="display:grid;gap:12px">
+        <a class="pick" href="?app=hanzi"><span class="av">🐍🐑</span><span><b>华文识字</b><span class="muted small">哥哥、弟弟每天认字的进度</span></span></a>
+        <a class="pick" href="?app=english"><span class="av">📖</span><span><b>英文阅读</b><span class="muted small">每天读英文、背单词的进度</span></span></a></div>
+        <p class="muted small" style="margin-top:12px">两个页面可以分别「添加到主屏幕」，以后直接打开想看的那一个。</p>`;
+      return;
+    }
     if (window.CloudSync && CloudSync.onOldSite) {
-      $m.innerHTML = `<div class="note"><b>请用新地址打开家长查看页</b><p class="muted small" style="margin:6px 0 10px">网站已经搬到国内的地址，进度只能在新地址查看。</p><a href="${esc(CloudSync.home)}/parent/" style="font-weight:800;color:var(--accent)">打开新地址 →</a></div>`;
+      $m.innerHTML = `<div class="note"><b>请用新地址打开家长查看页</b><p class="muted small" style="margin:6px 0 10px">网站已经搬到国内的地址，进度只能在新地址查看。</p><a href="${esc(CloudSync.home)}/parent/?app=${esc(VIEW)}" style="font-weight:800;color:var(--accent)">打开新地址 →</a></div>`;
       return;
     }
     if (!window.CloudSync || !cfg.env) {
@@ -230,8 +250,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
     }
     try {
       const rows = await CloudSync.pullAll();
-      const Ls = learners(rows);
-      if (!Ls.length) { $m.innerHTML = '<div class="note"><b>已连接，暂时还没有记录</b><p class="muted small" style="margin:6px 0 0">孩子们练完一次（并保持联网几秒）后，刷新这页就能看到。</p></div>'; return; }
+      const Ls = learners(rows).filter(L => L.app === VIEW);
+      if (!Ls.length) { $m.innerHTML = `<div class="note"><b>已连接，暂时还没有记录</b><p class="muted small" style="margin:6px 0 0">${esc(V.empty)}</p></div>`; return; }
       const strip = `<div class="today">${Ls.map(L => { const h = L.days[today()] || {}, ok = h.done || (h.sec || 0) >= GOAL;
         return `<div class="tday ${ok ? 'ok' : (h.sec || 0) >= 60 ? '' : 'no'}"><span class="av">${esc(L.avatar)}</span><div><b>${esc(L.name)}</b><span class="small">${ok ? '✓ 今天完成' : (h.sec || 0) >= 60 ? `练了 ${mins(h.sec)} 分钟` : '今天还没练'}</span></div></div>`; }).join('')}</div>`;
       $m.innerHTML = strip + Ls.map(card).join('');

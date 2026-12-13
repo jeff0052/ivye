@@ -45,7 +45,7 @@
    <script src="../shared/cloud.js"></script>
    ```
    每次保存后调用 `CloudSync.push('<应用>-<人>', { app: '<应用>', name, ...进度, updated: Date.now() })`，启动后 1.5 秒也调用一次。`CloudSync.enabled` 为 false 时什么都不做。
-3. **家长页**：在 `parent/index.html` 的 `learners()` 和 `card()` 里加上新 `app` 类型的合并与展示（现在只认 `hanzi` / `english`）。
+3. **家长页**：家长页按科目分开，不混在一起：`parent/?app=hanzi`（华文）、`parent/?app=english`（英文）。新应用在 `parent/index.html` 的 `VIEWS` 里加一项（如 `fitness`），并在 `learners()` / `card()` 里加上这个 `app` 类型的合并与展示；入口页（不带 `?app=`）加一个对应按钮。
 4. **本地测试**（Playwright）：
    - 用 `context.route('<托管网址>/**', …)` 把本地文件当成托管网址提供，这样能连真实云端而不用先上传；
    - 拦截所有站外请求，确认没有外部依赖；
