@@ -37,7 +37,7 @@
   function fig(id, end) {
     const L = (pts, w = 7) => `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
     const H = (x, y) => `<circle cx="${x}" cy="${y}" r="8" fill="currentColor"/>`;
-    const prop = (pts) => `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="#a08c78" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const prop = (pts) => `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="var(--prop)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
     let s = '';
     if (id === 'sit') {
       s += prop([[26, 40], [26, 74], [52, 74]]) + prop([[28, 74], [28, 108]]) + prop([[50, 74], [50, 108]]);
@@ -52,8 +52,8 @@
       const u = end ? 7 : 0;
       s += L([[46, 28 - u], [46, 64 - u], [46, 88 - u], [44 + (end ? 4 : 0), 104 - u], [58, 108]]) + L([[46, 36 - u], [62, 46 - u], [74, 42]], 6) + H(46, 16 - u);
     }
-    s += `<line x1="4" y1="110" x2="116" y2="110" stroke="#c9b9a6" stroke-width="3" stroke-linecap="round"/>`;
-    return `<svg viewBox="0 0 120 116" role="img" aria-label="${esc(EX[id].name + (end ? '，结束姿势' : '，开始姿势'))}" style="color:var(--accent)">${s}</svg>`;
+    s += `<line x1="4" y1="110" x2="116" y2="110" stroke="var(--prop)" stroke-width="3" stroke-linecap="round"/>`;
+    return `<svg viewBox="0 0 120 116" role="img" aria-label="${esc(EX[id].name + (end ? '，结束姿势' : '，开始姿势'))}" style="color:var(--fig)">${s}</svg>`;
   }
 
   // ---------- state ----------
@@ -218,21 +218,20 @@
   }
 
   function whoScreen() {
-    $app.innerHTML = `<h1 style="font-size:32px;margin-top:20px">您好！请问您是？</h1>
-      <div class="who">${Object.entries(PEOPLE).map(([k, p]) => `<button data-who="${k}"><span class="av">${p.avatar}</span>${p.name}</button>`).join('')}</div>
+    $app.innerHTML = `<div class="hero"><div class="date">每天练一练 · 三个动作，强身健体</div><h1 style="font-size:34px;margin-top:6px">您好！请问您是？</h1></div>
+      <div class="who">${Object.entries(PEOPLE).map(([k, p]) => `<button data-who="${k}"><span class="av">${p.avatar}</span>${p.name}<span class="go">›</span></button>`).join('')}</div>
       <p class="muted small" style="margin-top:18px">选一次就会记住。两个人用同一部手机也可以，主页底部能切换。</p>`;
     $app.querySelectorAll('[data-who]').forEach(b => { b.onclick = () => { S.who = b.dataset.who; save(); go('home'); }; });
   }
 
   function safetyScreen() {
     $app.innerHTML = `<div class="top"><h1>开始之前，请先看看</h1></div>
-      <div class="card stack">
-        <p>🩺 有<b>高血压、心脏病、骨质疏松、关节问题</b>，或者<b>刚做过手术</b>的，先问问医生能不能做这几个动作。</p>
-        <p>⛔ 做的时候如果<b>胸闷、头晕、哪里疼</b>，马上停下来休息。</p>
-        <p>🪑 用<b>结实、不会滑</b>的椅子，穿防滑的鞋，旁边不要有杂物。</p>
-        <p>💨 用力的时候<b>呼气</b>，不要憋气。</p>
-        <button class="btn" id="ok">我知道了</button>
-      </div>`;
+      <div class="card stack"><ul class="safe">
+        <li><span class="i">🩺</span><span>有<b>高血压、心脏病、骨质疏松、关节问题</b>，或者<b>刚做过手术</b>的，先问问医生能不能做。</span></li>
+        <li><span class="i">✋</span><span>做的时候如果<b>胸闷、头晕、哪里疼</b>，马上停下来休息。</span></li>
+        <li><span class="i">🪑</span><span>用<b>结实、不会滑</b>的椅子，穿防滑的鞋，旁边不要有杂物。</span></li>
+        <li><span class="i">🌬️</span><span>用力的时候<b>呼气</b>，不要憋气。</span></li></ul></div>
+      <button class="btn" id="ok" style="margin-top:20px">我知道了</button>`;
     document.getElementById('ok').onclick = () => { speak('好的，我们开始吧'); me().safety = true; save(); go('home'); };
   }
 
@@ -247,27 +246,33 @@
     let off = false; try { off = !!localStorage.getItem(KEY + '-tip'); } catch (e) {}
     if (standalone || off || /MicroMessenger/i.test(navigator.userAgent)) return '';
     const how = isIOS ? '点 Safari 底部的「分享」按钮 →「添加到主屏幕」' : '点浏览器的菜单 →「添加到主屏幕」或「添加到桌面」';
-    return `<div class="tip"><span>小提示：${how}，以后点桌面上的图标就能打开。</span><button id="tipx" aria-label="不再显示" style="color:var(--accent);font-size:24px;padding:0 6px">✕</button></div>`;
+    return `<div class="tip"><span>小提示：${how}，以后点桌面上的图标就能打开。</span><button id="tipx" aria-label="不再显示" style="color:var(--muted);font-size:24px;padding:0 6px">✕</button></div>`;
   }
 
   function home() {
     const P = me(), who = PEOPLE[S.who], h = dayRec(), done = isDone(h);
     const n = EXS.filter(e => h.ex[e.id] && h.ex[e.id].ok).length;
     const d = new Date();
+    const C = 2 * Math.PI * 32, next = EXS.find(e => !(h.ex[e.id] && h.ex[e.id].ok));
     $app.innerHTML = `
-      <div class="hello"><span class="av">${who.avatar}</span><div><div class="muted small">${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${wk[d.getDay()]}</div><h1>${who.name}，${done ? '今天练完啦！' : n ? `今天还差 ${3 - n} 个动作` : '今天练一练吧'}</h1></div></div>
+      <div class="hero">
+        <div class="row"><span class="av">${who.avatar}</span><div style="flex:1;min-width:0"><div class="date">${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${wk[d.getDay()]}</div><h1>${who.name}</h1><div class="sub">${done ? '今天练完啦！👏' : n ? `今天还差 ${3 - n} 个动作` : '今天练一练吧'}</div></div>
+          <div class="ring" aria-label="今天完成 ${n} 个，共 3 个"><svg viewBox="0 0 78 78"><circle cx="39" cy="39" r="32" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="9"/>${n ? '' : '<!--'}<circle cx="39" cy="39" r="32" fill="none" stroke="${done ? 'var(--good)' : '#8a5a00'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * n / 3} ${C}"/>${n ? '' : '-->'}</svg><b>${n}/3</b></div></div>
+        <div class="money" style="margin-top:18px"><span class="coin">¥</span><div><div class="lbl">这个月已经挣到</div><div class="yuan">¥${monthMoney(P, ym())}</div><div class="lbl">三个动作都做完，每天 +¥${RATE}</div></div></div>
+      </div>
       <div class="stack">
         ${saveWarning()}
-        ${done ? `<div class="banner good">🎉 今天三个动作都完成了<small>奖励 ${RATE} 元已经记上，明天继续！</small></div>` : ''}
-        <div class="money"><span style="font-size:44px">💰</span><div><div class="lbl">这个月已经挣到</div><div class="yuan">¥${monthMoney(P, ym())}</div><div class="lbl">每天三个动作都做完，奖励 ${RATE} 元，月底一起给</div></div></div>
-        ${EXS.map(e => { const r = h.ex[e.id]; const ok = r && r.ok;
-          return `<button class="ex ${ok ? 'done' : ''}" data-ex="${e.id}"><span class="pic">${fig(e.id, true)}</span><span class="t"><b>${e.name}</b><span>${ok ? `✓ 做了 ${r.reps} 个${r.good === r.reps ? '，动作都很好' : ''}` : e.short + ' · ' + e.target}</span></span><span class="go">${ok ? '✓' : '去录像 ›'}</span></button>`; }).join('')}
+        ${done ? `<div class="banner good">🎉 今天三个动作都完成了<small>${RATE} 元已经记上，明天继续！</small></div>` : `<button class="btn" id="start">${n ? '继续' : '开始'}今天的训练</button>`}
+        <div class="sec-h">今天的三个动作</div>
+        ${EXS.map((e, i) => { const r = h.ex[e.id]; const ok = r && r.ok;
+          return `<button class="ex ${ok ? 'done' : ''}" data-ex="${e.id}"><span class="pic"><span class="num">${ok ? '✓' : i + 1}</span>${fig(e.id, true)}</span><span class="t"><b>${e.name}</b><span>${ok ? `做了 ${r.reps} 个${r.good === r.reps ? ' · 很标准' : ''}` : '目标 ' + e.target}</span></span><span class="go" aria-hidden="true">${ok ? '✓' : '🎥'}</span></button>`; }).join('')}
         <div class="stats"><div class="stat"><b>${streak(P)}</b><span>连续天数</span></div><div class="stat"><b>${weekCount(P)}</b><span>本周练了几天</span></div></div>
         <button class="btn ghost" id="rep">📋 我的训练报告</button>
         ${homeTip()}
-        <p class="small muted" style="text-align:center">${syncLine()}</p>
+        <p class="foot">${syncLine()}</p>
         <p style="text-align:center"><button class="link" id="sw">不是${who.name}？换人</button></p>
       </div>`;
+    const st = document.getElementById('start'); if (st && next) st.onclick = () => go('ex', next.id);
     $app.querySelectorAll('[data-ex]').forEach(b => { b.onclick = () => go('ex', b.dataset.ex); });
     document.getElementById('rep').onclick = () => go('report');
     document.getElementById('sw').onclick = () => { S.who = null; save(); render(); };
@@ -377,7 +382,7 @@
     let body;
     if (a.ok) {
       const tips = a.tips.length ? a.tips.map(t => `<li>💡 ${esc(t)}</li>`).join('') : '<li class="ok">👍 动作很标准，继续保持！</li>';
-      body = `<div class="card res"><div class="big">🎉</div><h2>${e.name} 完成！</h2><p class="n">识别到 <b>${a.reps}</b> 个，其中 <b>${a.good}</b> 个很标准</p></div>
+      body = `<div class="card res"><div class="big">🎉</div><h2>${e.name} 完成！</h2><p class="n">识别到 <b>${a.reps}</b> 个</p><p class="small muted" style="font-weight:700">${a.good === a.reps ? '每个都很标准' : `其中 ${a.good} 个很标准`}</p></div>
         <ul class="tips">${tips}</ul>
         ${L.newlyDone ? `<div class="banner good">💰 今天三个动作都完成了！<small>奖励 ${RATE} 元已经记上</small></div>` : ''}
         <p class="up" id="up"></p>
@@ -425,8 +430,8 @@
     const prev = new Date(y, mo - 1, 1);
     $app.innerHTML = `<div class="top"><button class="back" id="bk">‹ 返回</button><h1>我的训练报告</h1></div>
       <div class="stack">
-        <div class="money"><span style="font-size:44px">💰</span><div><div class="lbl">${mo + 1} 月已经挣到</div><div class="yuan">¥${monthMoney(P, ym())}</div><div class="lbl">${prev.getMonth() + 1} 月：¥${monthMoney(P, ym(prev))}</div></div></div>
-        <div class="card"><div class="cal">${cells}</div><p class="small muted" style="margin-top:10px">绿色：三个动作都完成；黄色：做了一部分</p></div>
+        <div class="money"><span class="coin">¥</span><div><div class="lbl">${mo + 1} 月已经挣到</div><div class="yuan">¥${monthMoney(P, ym())}</div><div class="lbl">${prev.getMonth() + 1} 月：¥${monthMoney(P, ym(prev))}</div></div></div>
+        <div class="card"><div class="cal">${cells}</div><p class="small muted" style="margin-top:10px">黄色实心：三个动作都完成；黄圈：做了一部分</p></div>
         <div class="card stack"><pre class="rep" id="rt">${esc(reportText())}</pre><button class="btn" id="cp">复制，发给孩子</button></div>
       </div>`;
     document.getElementById('bk').onclick = () => go('home');
