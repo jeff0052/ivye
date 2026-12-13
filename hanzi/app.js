@@ -72,7 +72,7 @@
   }
   function cloudPush(k) {
     if (!window.CloudSync || !CloudSync.enabled) return;
-    if (!Object.keys(k.cards).length && !Object.keys(k.history).length) return;   // never upload an unused profile
+    // upload even a child who hasn't practised yet, so the parent page lists them ("今天还没练")
     CloudSync.push('hanzi-' + k.id, { app: 'hanzi', kid: k.id, name: k.name, avatar: k.avatar, perDay: k.perDay,
       stars: k.stars, cards: k.cards, history: k.history, updated: k.updated || 0 });
   }
