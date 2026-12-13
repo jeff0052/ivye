@@ -220,6 +220,10 @@ h1,h2,h3{margin:0;text-wrap:balance}
 
   async function load() {
     const cfg = window.CLOUD_CONFIG || {};
+    if (window.CloudSync && CloudSync.onOldSite) {
+      $m.innerHTML = `<div class="note"><b>请用新地址打开家长查看页</b><p class="muted small" style="margin:6px 0 10px">网站已经搬到国内的地址，进度只能在新地址查看。</p><a href="${esc(CloudSync.home)}/parent/" style="font-weight:800;color:var(--accent)">打开新地址 →</a></div>`;
+      return;
+    }
     if (!window.CloudSync || !cfg.env) {
       $m.innerHTML = `<div class="note"><b>还没有连接云端</b><p class="muted small" style="margin:6px 0 0">开通腾讯云「云开发」后，把环境 ID 填进 <code>shared/cloud-config.js</code>，孩子们练习后的记录就会出现在这里。</p></div>`;
       return;

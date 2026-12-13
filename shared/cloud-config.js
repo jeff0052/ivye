@@ -4,5 +4,7 @@
 window.CLOUD_CONFIG = {
   env: 'wasteful-pheasant-d8dhwp4f036195',
   region: 'ap-shanghai',
-  collection: 'progress'
+  collection: 'progress',
+  // 网站的正式地址（云开发自带的静态网站托管，已在安全域名里）。只有在这个地址打开时才会同步。
+  home: 'https://wasteful-pheasant-d8dhwp4f036195-1559183155.tcloudbaseapp.com'
 };

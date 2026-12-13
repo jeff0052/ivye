@@ -1,5 +1,6 @@
-/* 学习进度云同步（腾讯云 云开发 CloudBase）
- * - 学生端：CloudSync.push(docId, data) 把一份进度写到集合 progress（匿名登录，自动重试）
+/* 学习进度云同步（腾讯云 云开发 CloudBase，PostgreSQL 模式）
+ * - 学生端：CloudSync.push(id, data) 把一份进度写到表 progress（匿名登录，自动重试）
+ *   表结构和权限见 sql/001_progress.sql：所有人可读，每台设备只能写自己的行。
  * - 家长端：CloudSync.pullAll() 读出全部进度
  * cloud-config.js 里没有填 env 时什么都不做；在 claude.ai 里打开时也不启用（那边有自己的同步）。
  * SDK（cloudbase.min.js）和本文件放在同一目录，第一次需要时才加载，不访问任何外部 CDN。 */
@@ -7,7 +8,11 @@
   'use strict';
   const cfg = window.CLOUD_CONFIG || {};
   const inClaude = !!(window.claude && typeof window.claude.use === 'function');
-  const enabled = !!cfg.env && !inClaude;
+  // sync only where CloudBase accepts requests from: the hosting address (or localhost for testing)
+  const homeOrigin = (() => { try { return new URL(cfg.home).origin; } catch (e) { return ''; } })();
+  const onHome = !!homeOrigin && location.origin === homeOrigin;
+  const onOldSite = !!homeOrigin && !onHome && /github\.io$/.test(location.hostname);
+  const enabled = !!cfg.env && !inClaude && (onHome || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const here = (document.currentScript && document.currentScript.src) || '';
   const sdkUrl = here.replace(/cloud\.js(\?.*)?$/, 'cloudbase.min.js');
   const COLL = cfg.collection || 'progress';
@@ -30,8 +35,9 @@
       appP = loadSDK().then(async () => {
         const app = window.cloudbase.init({ env: cfg.env, region: cfg.region || 'ap-shanghai' });
         const auth = app.auth({ persistence: 'local' });
-        let state = null; try { state = await auth.getLoginState(); } catch (e) {}
-        if (!state) await auth.signInAnonymously();
+        let session = null;
+        try { const r = await auth.getSession(); session = r && r.data && r.data.session; } catch (e) {}
+        if (!session) { const r = await auth.signInAnonymously(); if (r && r.error) throw r.error; }
         return app;
       });
       appP.catch(() => { appP = null; });
@@ -54,11 +60,12 @@
     if (!ids.length || !enabled) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return schedule(30000);
     try {
-      const db = (await getApp()).database();
+      const db = (await getApp()).rdb();
       for (const id of ids) {
         const data = pending[id]; delete pending[id];
         try {
-          await db.collection(COLL).doc(id).set(Object.assign({}, data, { device, syncedAt: Date.now() }));
+          const r = await db.from(COLL).upsert({ id, app: data.app || '', data: Object.assign({}, data, { device }), updated_at: new Date().toISOString() });
+          if (r && r.error) throw r.error;
           status = 'ok'; lastOk = Date.now(); lastError = null;
         } catch (e) { if (!pending[id]) pending[id] = data; status = 'error'; lastError = e; }
       }
@@ -73,20 +80,37 @@
 
   async function pullAll() {
     if (!cfg.env) throw new Error('no_env');
-    const db = (await getApp()).database();
-    const out = [];
-    for (let skip = 0; skip < 1000; skip += 100) {
-      const r = await db.collection(COLL).skip(skip).limit(100).get();
-      if (r && r.code) throw new Error(r.code + ' ' + (r.message || ''));
-      const rows = (r && r.data) || [];
-      out.push(...rows);
-      if (rows.length < 100) break;
-    }
-    return out;
+    const db = (await getApp()).rdb();
+    const r = await db.from(COLL).select('id,app,data,updated_at').order('updated_at', { ascending: false }).range(0, 999);
+    if (r && r.error) throw new Error((r.error.code || '') + ' ' + (r.error.message || JSON.stringify(r.error)));
+    return ((r && r.data) || []).map(row => Object.assign({ _id: row.id }, row.data || {}, { app: row.app || (row.data || {}).app, syncedAt: Date.parse(row.updated_at) || 0 }));
+  }
+
+  // ---- moving a learner's record from the old address (github.io) to the new one ----
+  // the old site sends its localStorage entry along in the URL fragment (never sent to any server)
+  const b64 = s => { const u = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(bin); };
+  const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+  function moveUrl(key) {
+    let v = null; try { v = localStorage.getItem(key); } catch (e) {}
+    // GitHub Pages serves the repo under /ivye/; the hosting address serves it from the root
+    const path = location.pathname.replace(/^\/ivye(?=\/)/, '');
+    return homeOrigin + path + (v ? '#move=' + encodeURIComponent(b64(JSON.stringify({ k: key, v }))) : '');
+  }
+  let moved = false;
+  if (location.hash.indexOf('#move=') === 0) {
+    try {
+      const m = JSON.parse(unb64(decodeURIComponent(location.hash.slice(6))));
+      if (m && typeof m.k === 'string' && typeof m.v === 'string' && /^[a-z0-9-]+$/.test(m.k)) {
+        JSON.parse(m.v);   // must be valid JSON
+        if (!localStorage.getItem(m.k)) { localStorage.setItem(m.k, m.v); moved = true; }
+        else localStorage.setItem(m.k + '-moved', m.v);   // keep a copy, never overwrite progress made here
+      }
+    } catch (e) {}
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   }
 
   window.CloudSync = {
-    enabled, push, flush, pullAll, device,
+    enabled, push, flush, pullAll, device, onOldSite, moveUrl, moved, home: homeOrigin,
     get status() { return status; }, get error() { return lastError; }, get lastOk() { return lastOk; }
   };
 })();

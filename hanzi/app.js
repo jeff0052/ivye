@@ -246,6 +246,10 @@
   // ---------- HOME ----------
   function banner() {
     const box = (bg, fg, html) => `<div style="background:${bg};color:${fg};border-radius:14px;padding:12px 14px;font-size:14px;font-weight:800;margin:0 0 16px;display:flex;gap:8px;align-items:flex-start">${html}</div>`;
+    if (window.CloudSync && CloudSync.onOldSite) {
+      setTimeout(() => { const b = document.getElementById('mv'); if (b) b.onclick = () => { location.href = CloudSync.moveUrl(KEY); }; }, 0);
+      return box('var(--red-soft)', 'var(--red)', `<span style="flex:1">📦 网站搬家了！新地址在国内更快，还能让爸爸妈妈看到进度。<br><button id="mv" class="btn" style="margin-top:10px;font-size:16px;padding:10px 16px">搬到新地址（学习记录一起带走）</button></span>`);
+    }
     if (inWeChat) return box('var(--red-soft)', 'var(--red)', '⚠️ 你在微信里打开，微信可能会清掉学习记录。请点右上角「···」→「在浏览器中打开」（iPhone 选 Safari），再添加到主屏幕。');
     let off = false; try { off = localStorage.getItem(KEY + '-tip') === '1'; } catch (e) {}
     if (!STANDALONE || !isIOS || navigator.standalone || off) return '';
@@ -255,6 +259,7 @@
 
   function home() {
     current = null;
+    if (window.CloudSync && CloudSync.moved && !home.told) { home.told = 1; setTimeout(() => toast('学习记录已经搬过来了 ✓'), 300); }
     $app.innerHTML = `
       <div class="top"><h1><span class="logo">字</span>每日识字</h1>
         <button class="icon-btn" id="set" aria-label="家长设置">⚙️</button></div>

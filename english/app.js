@@ -342,6 +342,14 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
     if (STANDALONE) return '';
     return { off: '已在设置里关闭 AI 文章', unavailable: '登录 claude.ai 后打开，才能每天由 Claude 写新文章', not_granted: '你没有允许调用 Claude，下次打开时选允许即可每天换新文章', error: 'Claude 写文章失败，明天会再试' }[aiState] || '';
   }
+  function moveBanner() {
+    if (CloudSync_moved() && !moveBanner.told) { moveBanner.told = 1; setTimeout(() => toast('学习记录已经搬过来了 ✓'), 300); }
+    if (!(window.CloudSync && CloudSync.onOldSite)) return '';
+    setTimeout(() => { const b = document.getElementById('mv'); if (b) b.onclick = () => { location.href = CloudSync.moveUrl(KEY); }; }, 0);
+    return `<div style="background:var(--bad-soft);color:var(--bad);border-radius:12px;padding:12px;font-size:14px;font-weight:700">📦 网站搬家了：新地址在国内更快，学习进度也能同步给家人。
+      <button id="mv" class="btn block" style="margin-top:10px">搬到新地址（学习记录一起带走）</button></div>`;
+  }
+  const CloudSync_moved = () => !!(window.CloudSync && CloudSync.moved);
   function homeTip() {
     // iPhone Safari, not yet installed: suggest "Add to Home Screen" (keeps data safer and opens like an app)
     let off = false; try { off = localStorage.getItem(KEY + '-tip') === '1'; } catch (e) {}
@@ -372,6 +380,7 @@ Give exactly 3 questions testing main idea, detail, and inference.`;
         <div class="label">今天的 10 分钟</div>
         <div class="t-title">${art ? esc(art.title) : (d.done ? '今天已完成' : '一篇新文章在等你')}</div>
         ${art ? `<div class="muted small">${art.source === 'ai' ? 'Claude 今天为你写的' : '内置精选文章' + (aiNote() ? '（' + aiNote() + '）' : '')}</div>` : ''}
+        ${moveBanner()}
         ${saveWarning()}
         ${homeTip()}
         <div class="steps">
