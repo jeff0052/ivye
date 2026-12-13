@@ -74,6 +74,15 @@
     paths.forEach(touch);
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
     if (db) { clearTimeout(flushT); flushT = setTimeout(flush, 1500); }
+    cloudPush();
+  }
+  // parents' view: upload a summary to CloudBase (no-op until an env ID is configured)
+  function cloudPush() {
+    if (window.CloudSync && CloudSync.enabled && (Object.keys(S.days).length || Object.keys(S.words).length)) CloudSync.push('english', {
+      app: 'english', name: S.profile.name || '', goal: S.profile.goal, days: S.days, updated: Date.now(),
+      words: Object.values(S.words).filter(w => w && w.w).map(w => ({ w: w.w, zh: w.zh, pos: w.pos, box: w.box, ok: w.ok || 0, bad: w.bad || 0, known: !!w.known, added: w.added, src: w.src })),
+      articles: Object.values(S.articles).filter(a => a && a.read).map(a => ({ id: a.id, title: a.title, topic: a.topic, readOn: a.readOn || a.date, score: a.score, source: a.source }))
+    });
   }
   async function flush() {
     for (const path of [...dirty]) {
@@ -970,6 +979,7 @@ Return ONLY JSON: {"w": dictionary base form, "f": [the form "${word}" if differ
   }
 
   bankReady.then(() => { if (view === 'home') home(); });
+  setTimeout(cloudPush, 1500);   // upload what this device already holds
   use('sample').then(sm => { if (!S.profile.ai) aiState = 'off'; else if (!sm && !aiState) aiState = 'unavailable'; if (view === 'home') home(); });
   go('home');
 })();

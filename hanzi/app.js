@@ -49,6 +49,8 @@
     return defaults();
   }
   let S = load();
+  // upload whatever this device already holds (e.g. practice done before the cloud was set up)
+  setTimeout(() => S.kids.forEach(cloudPush), 1500);
   // opened as a normal website (GitHub Pages etc.) rather than inside claude.ai
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -65,6 +67,14 @@
     const list = kid ? [kid] : S.kids;
     list.forEach(k => { k.updated = Date.now(); dirty.add(k.id); });
     if (db) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1200); }
+    // parents' view: upload this kid's progress to CloudBase (no-op until an env ID is configured)
+    list.forEach(cloudPush);
+  }
+  function cloudPush(k) {
+    if (!window.CloudSync || !CloudSync.enabled) return;
+    if (!Object.keys(k.cards).length && !Object.keys(k.history).length) return;   // never upload an unused profile
+    CloudSync.push('hanzi-' + k.id, { app: 'hanzi', kid: k.id, name: k.name, avatar: k.avatar, perDay: k.perDay,
+      stars: k.stars, cards: k.cards, history: k.history, updated: k.updated || 0 });
   }
   async function flush() {
     for (const id of [...dirty]) {

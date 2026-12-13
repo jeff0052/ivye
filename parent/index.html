@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>家长查看</title>
+<meta name="description" content="一页看孩子们每天的识字和英语阅读进度">
+<meta name="theme-color" content="#2d4a43">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家长查看">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<style>
+/* Layout: one column of learner cards; today's status first, then the 14-day record, then what needs practice. */
+:root{
+  --bg:#f3f4f1; --card:#fff; --ink:#1f2a27; --muted:#66716d; --line:#e0e4df;
+  --accent:#2d6a5a; --accent-soft:#e1efe9; --hanzi:#c8102e; --hanzi-soft:#fde8e8; --eng:#0e6e6b; --eng-soft:#dcefea;
+  --good:#2b8a4b; --good-soft:#e2f3e8; --warn:#b06a00; --warn-soft:#fff1d6; --bar:#9cc7b9;
+  --ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --hz:"KaiTi","STKaiti","Kaiti SC","Songti SC",serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#131817; --card:#1c2321; --ink:#e6ece9; --muted:#97a39f; --line:#2c3633;
+  --accent:#6cc3a8; --accent-soft:#1a302a; --hanzi:#ff6b7d; --hanzi-soft:#3a1f23; --eng:#4dbfb3; --eng-soft:#16312e;
+  --good:#62d08b; --good-soft:#173322; --warn:#f2b84b; --warn-soft:#3a2f1a; --bar:#3f7d6c;}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#131817; --card:#1c2321; --ink:#e6ece9; --muted:#97a39f; --line:#2c3633;
+  --accent:#6cc3a8; --accent-soft:#1a302a; --hanzi:#ff6b7d; --hanzi-soft:#3a1f23; --eng:#4dbfb3; --eng-soft:#16312e;
+  --good:#62d08b; --good-soft:#173322; --warn:#f2b84b; --warn-soft:#3a2f1a; --bar:#3f7d6c;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding-block:18px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{margin:0;text-wrap:balance}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
+.head h1{font-size:24px;font-weight:800}
+.muted{color:var(--muted)} .small{font-size:13px}
+.refresh{padding:8px 14px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:14px;flex:none}
+.today{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.tday{background:var(--card);border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;border:1.5px solid var(--line)}
+.tday .av{font-size:30px;line-height:1}
+.tday b{display:block;font-size:15px}
+.tday.ok{border-color:var(--good);background:var(--good-soft)}
+.tday.no{border-color:var(--warn);background:var(--warn-soft)}
+.card{background:var(--card);border-radius:20px;padding:18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05)}
+.ch{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ch .av{font-size:40px;line-height:1}
+.ch h2{font-size:20px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;margin-left:6px;vertical-align:2px}
+.tag.hanzi{background:var(--hanzi-soft);color:var(--hanzi)} .tag.english{background:var(--eng-soft);color:var(--eng)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{padding:5px 10px;border-radius:999px;font-size:13px;font-weight:700;background:var(--bg)}
+.chip.ok{background:var(--good-soft);color:var(--good)} .chip.no{background:var(--warn-soft);color:var(--warn)}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 4px}
+.num{background:var(--bg);border-radius:12px;padding:8px 6px;text-align:center}
+.num b{display:block;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.num span{font-size:11px;color:var(--muted)}
+.chart-wrap{position:relative;margin-top:10px}
+.chart{display:block;width:100%;height:auto;overflow:visible}
+.chart .gl{stroke:var(--line);stroke-width:1}
+.chart .ax{fill:var(--muted);font-size:11px;font-family:var(--ui)}
+.chart .b{fill:var(--bar)} .chart .b-hit{fill:var(--accent)}
+.chart .target{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 4;opacity:.45}
+.chart .bar{cursor:pointer}
+.tip{position:absolute;top:-8px;background:var(--ink);color:var(--bg);padding:5px 9px;border-radius:9px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none}
+.sec{margin-top:12px}
+.sec .lbl{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.04em;margin-bottom:4px}
+.hzlist{font-family:var(--hz);font-size:26px;letter-spacing:.12em;line-height:1.4}
+.wlist{display:flex;flex-wrap:wrap;gap:6px}
+.wlist span{background:var(--bg);border-radius:8px;padding:3px 8px;font-size:14px}
+.alist{margin:0;padding:0;list-style:none}
+.alist li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.alist li:last-child{border-bottom:0}
+.alist li span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{background:var(--card);border-radius:16px;padding:16px;border:1.5px dashed var(--line)}
+.note code{background:var(--bg);padding:1px 6px;border-radius:6px;font-size:13px}
+.err{background:var(--warn-soft);color:var(--warn);border-radius:14px;padding:14px;font-weight:700}
+.err ol{margin:8px 0 0;padding-left:20px;font-weight:500;color:var(--ink)}
+.foot{margin-top:8px;text-align:center}
+@media (max-width:420px){.nums{grid-template-columns:repeat(2,1fr)}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><div><div class="muted small" id="date"></div><h1>孩子们的学习</h1></div><button class="refresh" id="rf">刷新</button></div>
+  <div id="main"><div class="note">正在读取…</div></div>
+  <p class="muted small foot" id="foot"></p>
+</div>
+<script src="../shared/cloud-config.js"></script>
+<script src="../shared/cloud.js"></script>
+<script>
+(function () {
+  'use strict';
+  const GOAL = 600, MASTER = 6, N = 14;
+  const $m = document.getElementById('main');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dayStr = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const today = () => dayStr(new Date());
+  const wk = ['日', '一', '二', '三', '四', '五', '六'];
+  const nd = new Date(); document.getElementById('date').textContent = `${nd.getMonth() + 1} 月 ${nd.getDate()} 日 · 周${wk[nd.getDay()]}`;
+
+  // ---- combine the records one learner left on several devices ----
+  function mergeDays(list) {
+    const out = {};
+    list.forEach(days => Object.entries(days || {}).forEach(([k, h]) => {
+      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !h || typeof h !== 'object') return;
+      const o = out[k] = out[k] || {};
+      ['sec', 'newCount', 'newWords', 'reviewed', 'right', 'wrong', 'reads'].forEach(f => { if (typeof h[f] === 'number') o[f] = (o[f] || 0) + h[f]; });
+      if (h.done) o.done = true;
+      if (typeof h.quiz === 'number') o.quiz = Math.max(o.quiz || 0, h.quiz);
+      if (h.firstAt && (!o.firstAt || h.firstAt < o.firstAt)) o.firstAt = h.firstAt;
+      if (h.lastAt && (!o.lastAt || h.lastAt > o.lastAt)) o.lastAt = h.lastAt;
+    }));
+    return out;
+  }
+  function learners(rows) {
+    const groups = {};
+    rows.forEach(r => {
+      if (!r || (r.app !== 'hanzi' && r.app !== 'english')) return;
+      const key = r.app === 'hanzi' ? 'hanzi:' + (r.kid || r.name) : 'english:' + (r.name || '');
+      (groups[key] = groups[key] || []).push(r);
+    });
+    return Object.entries(groups).map(([key, rs]) => {
+      rs.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      const top = rs[0];
+      const L = { key, app: top.app, name: top.name || (top.app === 'english' ? '英语学习者' : '小朋友'), avatar: top.app === 'english' ? '📖' : (top.avatar || '🙂'),
+        updated: Math.max(...rs.map(r => r.syncedAt || r.updated || 0)), devices: rs.length,
+        days: mergeDays(rs.map(r => r.app === 'hanzi' ? r.history : r.days)) };
+      if (top.app === 'hanzi') {
+        const cards = {};
+        rs.forEach(r => Object.entries(r.cards || {}).forEach(([c, v]) => { if (v && (!cards[c] || (v.box || 0) > (cards[c].box || 0))) cards[c] = v; }));
+        L.items = Object.entries(cards).map(([c, v]) => Object.assign({ label: c }, v));
+        L.stars = Math.max(...rs.map(r => r.stars || 0));
+      } else {
+        const words = {}, arts = {};
+        rs.forEach(r => (r.words || []).forEach(w => { const k = String(w.w).toLowerCase(); if (!words[k] || (w.box || 0) > (words[k].box || 0)) words[k] = w; }));
+        rs.forEach(r => (r.articles || []).forEach(a => { if (a && a.id && (!arts[a.id] || (a.score || 0) > (arts[a.id].score || 0))) arts[a.id] = a; }));
+        L.items = Object.values(words).map(w => Object.assign({ label: w.w }, w));
+        L.articles = Object.values(arts).sort((a, b) => String(b.readOn || '').localeCompare(String(a.readOn || '')));
+      }
+      return L;
+    }).sort((a, b) => (a.app === b.app ? a.key.localeCompare(b.key) : a.app === 'hanzi' ? -1 : 1));
+  }
+  function streak(days) {
+    let n = 0; const d = new Date();
+    if (!(days[dayStr(d)] || {}).done) d.setDate(d.getDate() - 1);
+    while ((days[dayStr(d)] || {}).done) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  const mins = s => Math.round((s || 0) / 60);
+  function when(ts) {
+    if (!ts) return '还没有记录';
+    const d = new Date(ts), t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const diff = Math.floor((new Date(today()) - new Date(dayStr(d))) / 864e5);
+    return (diff === 0 ? '今天 ' : diff === 1 ? '昨天 ' : `${d.getMonth() + 1}/${d.getDate()} `) + t;
+  }
+
+  function chart(L, idx) {
+    const rows = []; for (let i = N - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); rows.push({ d, h: L.days[dayStr(d)] || {} }); }
+    const W = Math.round(Math.min(640, Math.max(280, Math.min(window.innerWidth, 720) - 70))), H = 150, Lp = 26, R = 6, T = 8, B = 22, pw = W - Lp - R, ph = H - T - B, bw = pw / N;
+    const maxM = Math.max(15, Math.ceil(Math.max(...rows.map(r => (r.h.sec || 0) / 60)) / 5) * 5);
+    const y = m => T + ph - m / maxM * ph;
+    const ticks = []; for (let m = 0; m <= maxM; m += maxM > 30 ? 10 : 5) ticks.push(m);
+    return `<div class="chart-wrap" data-c="${idx}"><svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(L.name)}最近 ${N} 天每天练习分钟数">
+      ${ticks.map(m => `<line x1="${Lp}" x2="${W - R}" y1="${y(m)}" y2="${y(m)}" class="gl"/><text x="${Lp - 5}" y="${y(m) + 4}" class="ax" text-anchor="end">${m}</text>`).join('')}
+      ${rows.map((r, i) => {
+        const m = (r.h.sec || 0) / 60, x = Lp + i * bw + bw * .2, w = bw * .6, top = y(m), hh = T + ph - top, rr = Math.min(3, w / 2, hh);
+        const path = hh > 0 ? `M${x},${T + ph} V${top + rr} Q${x},${top} ${x + rr},${top} H${x + w - rr} Q${x + w},${top} ${x + w},${top + rr} V${T + ph} Z` : '';
+        const t = (r.h.right || 0) + (r.h.wrong || 0);
+        const tip = `${r.d.getMonth() + 1}/${r.d.getDate()}：${mins(r.h.sec)} 分钟` + (r.h.newCount ? `，新字 ${r.h.newCount}` : '') + (r.h.newWords ? `，新词 ${r.h.newWords}` : '') + (t ? `，正确率 ${Math.round((r.h.right || 0) / t * 100)}%` : '') + (r.h.firstAt ? `（${r.h.firstAt}${r.h.lastAt && r.h.lastAt !== r.h.firstAt ? '–' + r.h.lastAt : ''}）` : '');
+        return `<g class="bar" data-tip="${esc(tip)}"><rect x="${Lp + i * bw}" y="${T}" width="${bw}" height="${ph}" fill="transparent"/>${path ? `<path d="${path}" class="${(r.h.sec || 0) >= GOAL ? 'b-hit' : 'b'}"/>` : ''}
+          <text x="${Lp + i * bw + bw / 2}" y="${H - 6}" class="ax" text-anchor="middle">${i === N - 1 ? '今' : r.d.getDate()}</text></g>`;
+      }).join('')}
+      <line x1="${Lp}" x2="${W - R}" y1="${y(10)}" y2="${y(10)}" class="target"/></svg><div class="tip" hidden></div></div>`;
+  }
+
+  function card(L, idx) {
+    const h = L.days[today()] || {}, t = (h.right || 0) + (h.wrong || 0);
+    let d7 = 0, m7 = 0; for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); const r = L.days[dayStr(x)] || {}; if ((r.sec || 0) >= 60) d7++; m7 += r.sec || 0; }
+    const isHz = L.app === 'hanzi', items = L.items || [];
+    const learning = items.filter(i => !i.known), mastered = items.filter(i => (i.box || 0) >= MASTER || i.known);
+    const weak = learning.filter(i => (i.bad || 0) >= 2 && (i.box || 0) < 3).sort((a, b) => (b.bad || 0) - (a.bad || 0)).slice(0, isHz ? 12 : 10);
+    const newToday = items.filter(i => (isHz ? i.first : i.added) === today() && !i.known);
+    const did = (h.sec || 0) >= 60;
+    return `<section class="card">
+      <div class="ch"><span class="av">${esc(L.avatar)}</span><div><h2>${esc(L.name)}<span class="tag ${L.app}">${isHz ? '识字' : '英语'}</span></h2>
+        <div class="muted small">最后同步：${esc(when(L.updated))}${L.devices > 1 ? ` · ${L.devices} 台设备` : ''}</div></div></div>
+      <div class="chips">
+        <span class="chip ${h.done || (h.sec || 0) >= GOAL ? 'ok' : did ? '' : 'no'}">今天 ${mins(h.sec)} 分钟${h.done || (h.sec || 0) >= GOAL ? ' ✓ 完成' : did ? '' : ' · 还没练'}</span>
+        ${isHz ? `<span class="chip">新字 ${h.newCount || 0}</span>` : `<span class="chip">读完 ${h.reads || 0} 篇</span><span class="chip">新词 ${h.newWords || 0}</span>`}
+        <span class="chip">复习 ${h.reviewed || 0} 次${t ? ' · 正确率 ' + Math.round((h.right || 0) / t * 100) + '%' : ''}</span>
+        ${!isHz && h.quiz != null ? `<span class="chip">理解题 ${h.quiz}/3</span>` : ''}
+      </div>
+      <div class="nums">
+        <div class="num"><b>${isHz ? items.length : learning.length}</b><span>${isHz ? '认识的字' : '生词本'}</span></div>
+        <div class="num"><b>${mastered.length}</b><span>${isHz ? '牢牢记住' : '已掌握'}</span></div>
+        <div class="num"><b>${streak(L.days)}</b><span>连续天数</span></div>
+        <div class="num"><b>${d7}/7</b><span>近 7 天 · ${mins(m7)} 分钟</span></div>
+      </div>
+      ${chart(L, idx)}
+      ${newToday.length ? `<div class="sec"><div class="lbl">今天新学</div>${isHz ? `<div class="hzlist">${newToday.map(i => esc(i.label)).join(' ')}</div>` : `<div class="wlist">${newToday.map(i => `<span>${esc(i.label)} ${esc(i.zh || '')}</span>`).join('')}</div>`}</div>` : ''}
+      ${weak.length ? `<div class="sec"><div class="lbl">老是答错，可以帮着练</div>${isHz ? `<div class="hzlist">${weak.map(i => esc(i.label)).join(' ')}</div>` : `<div class="wlist">${weak.map(i => `<span>${esc(i.label)} ${esc(i.zh || '')}</span>`).join('')}</div>`}</div>` : ''}
+      ${!isHz && L.articles && L.articles.length ? `<div class="sec"><div class="lbl">最近读的文章</div><ul class="alist">${L.articles.slice(0, 5).map(a => `<li><span>${esc(a.title)}</span><span class="muted">${esc(String(a.readOn || '').slice(5).replace('-', '/'))}${a.score != null ? ' · ' + esc(a.score) + '/3' : ''}</span></li>`).join('')}</ul></div>` : ''}
+    </section>`;
+  }
+
+  function bindCharts() {
+    document.querySelectorAll('.chart-wrap').forEach(cw => {
+      const tip = cw.querySelector('.tip');
+      cw.querySelectorAll('.bar').forEach(g => { const show = () => { tip.textContent = g.dataset.tip; tip.hidden = false;
+        const br = g.getBoundingClientRect(), cr = cw.getBoundingClientRect();
+        tip.style.left = Math.min(Math.max(br.left - cr.left + br.width / 2 - tip.offsetWidth / 2, 0), cr.width - tip.offsetWidth) + 'px'; };
+        g.addEventListener('pointerenter', show); g.addEventListener('click', show); });
+      cw.addEventListener('pointerleave', () => { tip.hidden = true; });
+    });
+  }
+
+  async function load() {
+    const cfg = window.CLOUD_CONFIG || {};
+    if (!window.CloudSync || !cfg.env) {
+      $m.innerHTML = `<div class="note"><b>还没有连接云端</b><p class="muted small" style="margin:6px 0 0">开通腾讯云「云开发」后，把环境 ID 填进 <code>shared/cloud-config.js</code>，孩子们练习后的记录就会出现在这里。</p></div>`;
+      return;
+    }
+    try {
+      const rows = await CloudSync.pullAll();
+      const Ls = learners(rows);
+      if (!Ls.length) { $m.innerHTML = '<div class="note"><b>已连接，暂时还没有记录</b><p class="muted small" style="margin:6px 0 0">孩子们练完一次（并保持联网几秒）后，刷新这页就能看到。</p></div>'; return; }
+      const strip = `<div class="today">${Ls.map(L => { const h = L.days[today()] || {}, ok = h.done || (h.sec || 0) >= GOAL;
+        return `<div class="tday ${ok ? 'ok' : (h.sec || 0) >= 60 ? '' : 'no'}"><span class="av">${esc(L.avatar)}</span><div><b>${esc(L.name)}</b><span class="small">${ok ? '✓ 今天完成' : (h.sec || 0) >= 60 ? `练了 ${mins(h.sec)} 分钟` : '今天还没练'}</span></div></div>`; }).join('')}</div>`;
+      $m.innerHTML = strip + Ls.map(card).join('');
+      bindCharts();
+      document.getElementById('foot').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + ' · 柱子是每天练习的分钟数，深色表示练满 10 分钟，点柱子看详情';
+    } catch (e) {
+      $m.innerHTML = `<div class="err">读取失败<ol>
+        <li>腾讯云「安全配置 → WEB 安全域名」里是否添加了 <b>${esc(location.host)}</b>（添加后约 10 分钟生效）</li>
+        <li>「身份认证 → 登录方式」里是否启用了<b>匿名登录</b></li>
+        <li>数据库里是否有 <b>${esc((window.CLOUD_CONFIG || {}).collection || 'progress')}</b> 集合，权限规则里 read 是否为 true</li>
+        <li>环境 ID 和地域是否填对</li></ol>
+        <div class="small muted" style="margin-top:8px;font-weight:500">错误信息：${esc(e && (e.message || e.code || e))}</div></div>`;
+    }
+  }
+  document.getElementById('rf').onclick = load;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
+  load();
+})();
+</script>
+</body>
+</html>
